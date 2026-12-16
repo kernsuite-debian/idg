@@ -6,10 +6,10 @@ Build-Depends:
  cmake,
  debhelper-compat (= 13),
  dh-python,
+ libboost-dev,
  libclfft-dev,
+ pkgconf,
  casacore-dev,
- clang-format-14,
- dh-python,
  python3-all,
  libfftw3-dev,
  libgfortran5,
@@ -79,7 +79,11 @@ Description: Image Domain Gridding util library
 
 Package: python3-idg
 Architecture: any
-Depends: ${misc:Depends}, ${shlibs:Depends}, ${python3:Depends}
+Depends: ${misc:Depends}, ${shlibs:Depends}, ${python3:Depends},
+         libidg-common0 (= ${binary:Version}),
+         libidg-fft0 (= ${binary:Version}),
+         libidg-cpu0 (= ${binary:Version}),
+         python3-numpy
 Description: image Domain Gridding Python3 library
 
 Package: idg-doc

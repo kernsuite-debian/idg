@@ -1,3 +1,16 @@
+idg (1.3.0-1kern1) resolute; urgency=medium
+
+  [ Athanaseus Javas Ramaila ]
+  * New upstream release.
+  * Build for resolute.
+  * Build portable binaries, not -march=native.
+  * Bundle the xtensor versions upstream pins.
+  * Restore the library SONAMEs.
+  * Fix the Python module location and library loading.
+  * Fix Build-Depends.
+
+ -- KERN packaging <packaging@kernsuite.info>  Wed, 16 Dec 2026 11:09:27 +0200
+
 idg (1.2.0-2kern8) noble; urgency=medium
 
   [ Athanaseus Javas Ramaila ]

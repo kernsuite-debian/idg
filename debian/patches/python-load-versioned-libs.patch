@@ -1,0 +1,72 @@
+Description: Load the versioned IDG libraries from Python
+ The unversioned libidg-*.so names are only in idg-dev; load the SONAMEs
+ so python3-idg works without the development package.
+Author: KERN packaging <packaging@kernsuite.info>
+Forwarded: no
+Last-Update: 2026-12-16
+---
+Index: idg/idg-lib/src/python/CPU.py
+===================================================================
+--- idg.orig/idg-lib/src/python/CPU.py
++++ idg/idg-lib/src/python/CPU.py
+@@ -12,7 +12,7 @@ import numpy.ctypeslib
+ from .Proxy import *
+ 
+ class CPU(Proxy):
+-    lib = idg.load_library('libidg-cpu.so')
++    lib = idg.load_library('libidg-cpu.so.0')
+ 
+ class Reference(CPU):
+     """
+Index: idg/idg-lib/src/python/CUDA.py
+===================================================================
+--- idg.orig/idg-lib/src/python/CUDA.py
++++ idg/idg-lib/src/python/CUDA.py
+@@ -12,7 +12,7 @@ import numpy.ctypeslib
+ from .Proxy import *
+ 
+ class CUDA(Proxy):
+-    lib = idg.load_library('libidg-cuda.so')
++    lib = idg.load_library('libidg-cuda.so.0')
+ 
+ class Generic(CUDA):
+     """
+Index: idg/idg-lib/src/python/HybridCUDA.py
+===================================================================
+--- idg.orig/idg-lib/src/python/HybridCUDA.py
++++ idg/idg-lib/src/python/HybridCUDA.py
+@@ -8,7 +8,7 @@ from .Proxy import *
+ 
+ 
+ class HybridCUDA(Proxy):
+-    lib = idg.load_library('libidg-hybrid-cuda.so')
++    lib = idg.load_library('libidg-hybrid-cuda.so.0')
+ 
+ class GenericOptimized(HybridCUDA):
+ 
+Index: idg/idg-lib/src/python/Plan.py
+===================================================================
+--- idg.orig/idg-lib/src/python/Plan.py
++++ idg/idg-lib/src/python/Plan.py
+@@ -7,7 +7,7 @@ import numpy
+ import numpy.ctypeslib
+ import idg
+ 
+-lib = idg.load_library('libidg-common.so')
++lib = idg.load_library('libidg-common.so.0')
+ 
+ class Plan(object):
+ 
+Index: idg/idg-lib/src/python/fft.py
+===================================================================
+--- idg.orig/idg-lib/src/python/fft.py
++++ idg/idg-lib/src/python/fft.py
+@@ -7,7 +7,7 @@ import numpy
+ import numpy.ctypeslib
+ import idg
+ 
+-_fftlib = idg.load_library('libidg-fft.so')
++_fftlib = idg.load_library('libidg-fft.so.0')
+ 
+ def fft2f(matrix):
+     """

@@ -6,5 +6,13 @@
 
 override_dh_auto_configure:
 	dh_auto_configure -- -DBUILD_WITH_PYTHON=ON -DGIT_SUBMODULE=OFF \
-	      		     -DPython_VERSION_MAJOR=3 -DXTL_GIT_TAG=0.7.2 \
-                             -DBUILD_LIB_CPU=ON
+	      		     -DPython_VERSION_MAJOR=3 \
+                             -DBUILD_LIB_CPU=ON -DPORTABLE=ON \
+	                     $(foreach l,xtl xtensor xtensor-blas xtensor-python,-DFETCHCONTENT_SOURCE_DIR_$(shell echo $(l) | tr a-z A-Z)=$(CURDIR)/external/xtensor-stack/$(l))
+
+# Debian's Python only searches dist-packages, not site-packages.
+override_dh_auto_install:
+	dh_auto_install
+	mkdir -p debian/tmp/usr/lib/python3/dist-packages
+	mv debian/tmp/usr/lib/python3.*/site-packages/idg debian/tmp/usr/lib/python3/dist-packages/
+	rmdir -p --ignore-fail-on-non-empty debian/tmp/usr/lib/python3.*/site-packages

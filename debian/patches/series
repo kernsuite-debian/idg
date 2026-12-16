@@ -1,1 +1,2 @@
-Dont-Fetch-Xtensor.patch
+restore-soversion.patch
+python-load-versioned-libs.patch
