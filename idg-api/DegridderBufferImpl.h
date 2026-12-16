@@ -82,6 +82,9 @@ class DegridderBufferImpl : public virtual DegridderBuffer, public BufferImpl {
 
   virtual ~DegridderBufferImpl();
 
+  void set_smearing_parameters(float scaled_ncp_u, float scaled_ncp_v,
+                               float scaled_ncp_w, float chan_width) override;
+
   /** \brief Request a visibility to compute later
    *  \param rowId [in] unique identifier used to read the data
    *  \param timeIndex [in] 0 <= timeIndex < NR_TIMESTEPS
@@ -129,6 +132,10 @@ class DegridderBufferImpl : public virtual DegridderBuffer, public BufferImpl {
   // Data
   bool m_buffer_full;
   bool m_data_read;
+  float m_scaled_ncp_u;
+  float m_scaled_ncp_v;
+  float m_scaled_ncp_w;
+  float m_chan_width;
   std::vector<std::pair<size_t, std::complex<float>*>> m_row_ids_to_data;
   aocommon::xt::Span<std::complex<float>, 4>
       m_bufferVisibilities2;  // BL x TI x CH x CR

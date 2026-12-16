@@ -12,6 +12,7 @@ namespace kernel {
 namespace cpu {
 
 class OptimizedKernels : public InstanceCPU {
+ public:
   /*
    * Main
    */
@@ -33,6 +34,11 @@ class OptimizedKernels : public InstanceCPU {
    * Calibration
    */
   virtual void run_calibrate(KERNEL_CALIBRATE_ARGUMENTS) override;
+
+  virtual void run_calibrate_cost(KERNEL_CALIBRATE_COST_ARGUMENTS) override;
+
+  virtual void run_calibrate_gradient(
+      KERNEL_CALIBRATE_GRADIENT_ARGUMENTS) override;
 
   virtual void run_calibrate_phasor(KERNEL_CALIBRATE_PHASOR_ARGUMENTS) override;
 

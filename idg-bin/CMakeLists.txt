@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # the project
-project(ImageDomainGridder CXX)
+project(ImageDomainGridder LANGUAGES CXX)
 
 # set cmake module path
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake/modules)

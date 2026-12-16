@@ -148,15 +148,15 @@ void Proxy_init_cache(struct Proxy* p, unsigned int subgrid_size,
                   cell_size, w_step, shift_array);
 }
 
-void Proxy_calibrate_init(struct Proxy* p, unsigned int kernel_size,
-                          unsigned int subgrid_size,
-                          unsigned int nr_channel_blocks,
-                          unsigned int nr_channels_per_block,
-                          unsigned int nr_baselines, unsigned int nr_timesteps,
-                          unsigned int nr_timeslots, float* frequencies,
-                          std::complex<float>* visibilities, float* weights,
-                          float* uvw, unsigned int* baselines,
-                          unsigned int* aterm_offsets, float* taper) {
+void Proxy_calibrate_init(
+    struct Proxy* p, unsigned int kernel_size, unsigned int subgrid_size,
+    unsigned int nr_channel_blocks, unsigned int nr_channels_per_block,
+    unsigned int nr_antennas, unsigned int nr_baselines,
+    unsigned int nr_timesteps, unsigned int nr_timeslots, float* frequencies,
+    std::complex<float>* visibilities, float* weights, float* uvw,
+    unsigned int* baselines, unsigned int* aterm_offsets,
+    std::complex<float>* aterms_beam, float* taper, float* scaled_ncp,
+    float channel_width, const bool cache_phasors) {
   const unsigned int nr_correlations = 4;
   const unsigned int nr_channels = nr_channel_blocks * nr_channels_per_block;
   const std::array<size_t, 2> frequencies_shape{nr_channel_blocks,
@@ -169,7 +169,10 @@ void Proxy_calibrate_init(struct Proxy* p, unsigned int kernel_size,
   const std::array<size_t, 1> baselines_shape{
       static_cast<size_t>(nr_baselines)};
   const std::array<size_t, 1> aterm_offsets_shape{nr_timeslots + 1};
+  const std::array<size_t, 5> aterms_beam_shape{nr_antennas, subgrid_size,
+                                                subgrid_size, 2, 2};
   const std::array<size_t, 2> taper_shape{subgrid_size, subgrid_size};
+  const std::array<size_t, 1> scaled_ncp_shape{3};
 
   auto frequencies_span =
       aocommon::xt::CreateSpan(frequencies, frequencies_shape);
@@ -184,12 +187,16 @@ void Proxy_calibrate_init(struct Proxy* p, unsigned int kernel_size,
       baselines_shape);
   auto aterm_offsets_span =
       aocommon::xt::CreateSpan(aterm_offsets, aterm_offsets_shape);
+  auto aterms_beam_span =
+      aocommon::xt::CreateSpan(aterms_beam, aterms_beam_shape);
   auto taper_span = aocommon::xt::CreateSpan(taper, taper_shape);
+  auto scaled_ncp_span = aocommon::xt::CreateSpan(scaled_ncp, scaled_ncp_shape);
 
   ExitOnException(&idg::proxy::Proxy::calibrate_init,
                   reinterpret_cast<idg::proxy::Proxy*>(p), kernel_size,
                   frequencies_span, visibilities_span, weights_span, uvw_span,
-                  baselines_span, aterm_offsets_span, taper_span);
+                  baselines_span, aterm_offsets_span, aterms_beam_span,
+                  taper_span, scaled_ncp_span, channel_width, cache_phasors);
 }
 
 void Proxy_calibrate_update(
@@ -230,6 +237,67 @@ void Proxy_calibrate_update(
                   reinterpret_cast<idg::proxy::Proxy*>(p), antenna_nr,
                   aterms_span, aterm_derivatives_span, hessian_span,
                   gradient_span, residual_span);
+}
+
+void Proxy_calibrate_update_cost(
+    struct Proxy* p, const unsigned int antenna_nr,
+    const unsigned int start_subgrid, const unsigned int offset_subgrid,
+    const unsigned int nr_channel_blocks, const unsigned int subgrid_size,
+    const unsigned int nr_antennas, const unsigned int nr_timeslots,
+    const unsigned int nr_terms, std::complex<float>* aterms,
+    double* residual) {
+  const std::array<size_t, 5> aterms_shape{
+      static_cast<size_t>(nr_channel_blocks), static_cast<size_t>(nr_timeslots),
+      static_cast<size_t>(nr_antennas), static_cast<size_t>(subgrid_size),
+      static_cast<size_t>(subgrid_size)};
+  const std::array<size_t, 1> residual_shape{
+      static_cast<size_t>(nr_channel_blocks)};
+
+  auto aterms_span = aocommon::xt::CreateSpan(
+      reinterpret_cast<idg::Matrix2x2<std::complex<float>>*>(aterms),
+      aterms_shape);
+  auto residual_span = aocommon::xt::CreateSpan(residual, residual_shape);
+
+  ExitOnException(&idg::proxy::Proxy::calibrate_update_cost,
+                  reinterpret_cast<idg::proxy::Proxy*>(p), antenna_nr,
+                  start_subgrid, offset_subgrid, aterms_span, residual_span);
+}
+
+void Proxy_calibrate_update_gradient(
+    struct Proxy* p, const unsigned int antenna_nr,
+    const unsigned int start_subgrid, const unsigned int offset_subgrid,
+    const unsigned int nr_channel_blocks, const unsigned int subgrid_size,
+    const unsigned int nr_antennas, const unsigned int nr_timeslots,
+    const unsigned int nr_terms, std::complex<float>* aterms,
+    std::complex<float>* aterm_derivatives, double* gradient,
+    double* residual) {
+  const std::array<size_t, 5> aterms_shape{
+      static_cast<size_t>(nr_channel_blocks), static_cast<size_t>(nr_timeslots),
+      static_cast<size_t>(nr_antennas), static_cast<size_t>(subgrid_size),
+      static_cast<size_t>(subgrid_size)};
+  const std::array<size_t, 5> aterm_derivatives_shape{
+      static_cast<size_t>(nr_channel_blocks), static_cast<size_t>(nr_timeslots),
+      static_cast<size_t>(nr_terms), static_cast<size_t>(subgrid_size),
+      static_cast<size_t>(subgrid_size)};
+  const std::array<size_t, 3> gradient_shape{
+      static_cast<size_t>(nr_channel_blocks), static_cast<size_t>(nr_timeslots),
+      static_cast<size_t>(nr_terms)};
+  const std::array<size_t, 1> residual_shape{
+      static_cast<size_t>(nr_channel_blocks)};
+
+  auto aterms_span = aocommon::xt::CreateSpan(
+      reinterpret_cast<idg::Matrix2x2<std::complex<float>>*>(aterms),
+      aterms_shape);
+  auto aterm_derivatives_span = aocommon::xt::CreateSpan(
+      reinterpret_cast<idg::Matrix2x2<std::complex<float>>*>(aterm_derivatives),
+      aterm_derivatives_shape);
+  auto gradient_span = aocommon::xt::CreateSpan(gradient, gradient_shape);
+  auto residual_span = aocommon::xt::CreateSpan(residual, residual_shape);
+
+  ExitOnException(&idg::proxy::Proxy::calibrate_update_gradient,
+                  reinterpret_cast<idg::proxy::Proxy*>(p), antenna_nr,
+                  start_subgrid, offset_subgrid, aterms_span,
+                  aterm_derivatives_span, gradient_span, residual_span);
 }
 
 void Proxy_calibrate_finish(struct Proxy* p) {

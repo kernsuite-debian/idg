@@ -1,7 +1,6 @@
 # Copyright (C) 2021 ASTRON (Netherlands Institute for Radio Astronomy)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from numpy.lib.function_base import diff
 import pytest
 import numpy as np
 import casacore.tables
@@ -103,7 +102,7 @@ def run_degridding(
     nr_timesteps = interval_end - interval_start
 
     # Initialize empty buffers
-    rowid = np.zeros((nr_baselines, nr_timesteps), dtype=np.int)
+    rowid = np.zeros((nr_baselines, nr_timesteps), dtype=np.int32)
     (uvw, visibilities, _) = init_buffers(
         nr_baselines, nr_channels, nr_timesteps, nr_correlations
     )

@@ -41,6 +41,10 @@ def tune():
     nr_timeslots = 64
     shift_l = 0.0
     shift_m = 0.0
+    scaled_ncp_u = 0.0
+    scaled_ncp_v = 0.0
+    scaled_ncp_w = 0.0
+    chan_width = 0.0
     time_offset = 0
     nr_timesteps_per_subgrid = 64
 
@@ -98,6 +102,10 @@ def tune():
         np.float32(w_step),
         np.float32(shift_l),
         np.float32(shift_m),
+        np.float32(scaled_ncp_u),
+        np.float32(scaled_ncp_v),
+        np.float32(scaled_ncp_w),
+        np.float32(chan_width),
         np.int32(nr_channels),
         np.int32(nr_stations),
         uvw,
@@ -106,7 +114,7 @@ def tune():
         taper,
         aterms,
         aterm_indices,
-        metadata,
+        metadata.view(np.int32),
         subgrids,
     ]
 
@@ -123,7 +131,6 @@ def tune():
                                 kernel_arguments=kernel_arguments,
                                 tune_params=tune_params,
                                 metrics=metrics,
-                                iterations=10,
                                 args=args)
 
     if args.store_json:

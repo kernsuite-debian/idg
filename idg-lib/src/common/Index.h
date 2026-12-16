@@ -67,6 +67,19 @@ inline FUNCTION_ATTRIBUTES size_t index_aterm(int subgrid_size,
          static_cast<size_t>(x) * nr_correlations + static_cast<size_t>(pol);
 }
 
+inline FUNCTION_ATTRIBUTES size_t index_aterm_channel_block(
+    int channel_block, int nr_aterms, int subgrid_size, int nr_correlations,
+    int nr_stations, int aterm_index, int station, int y, int x, int pol) {
+  // aterm:
+  // [nr_channel_blocks][nr_aterms][subgrid_size][subgrid_size][nr_correlations]
+  size_t aterm_nr = channel_block * nr_stations * nr_aterms +
+                    aterm_index * nr_stations + station;
+  return static_cast<size_t>(aterm_nr) * subgrid_size * subgrid_size *
+             nr_correlations +
+         static_cast<size_t>(y) * subgrid_size * nr_correlations +
+         static_cast<size_t>(x) * nr_correlations + static_cast<size_t>(pol);
+}
+
 inline FUNCTION_ATTRIBUTES size_t
 index_aterm_transposed(int nr_correlations, int subgrid_size, int nr_stations,
                        int aterm_index, int station, int y, int x, int pol) {

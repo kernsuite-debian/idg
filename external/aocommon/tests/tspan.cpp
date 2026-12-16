@@ -1,11 +1,13 @@
 #include <aocommon/xt/span.h>
+#include <aocommon/xt/utensor.h>
 
 #include <algorithm>
+#include <type_traits>
 
 #include <boost/test/unit_test.hpp>
 
 #include <xtensor/xbuilder.hpp>
-#include <xtensor/xview.hpp>
+#include <xtensor/xtensor.hpp>
 
 using aocommon::xt::CreateSpan;
 using aocommon::xt::Span;
@@ -65,29 +67,47 @@ BOOST_AUTO_TEST_CASE(vector) {
   }
 }
 
+namespace {
+template <typename TensorType>
+void TestTensor1D() {
+  TensorType tensor1d{41.0, 42.0, 43.0, 44.0, 45.0};
+  Span<typename TensorType::value_type, 1> span = CreateSpan(tensor1d);
+  BOOST_TEST(span == tensor1d);
+  BOOST_TEST(span.data() == tensor1d.data());
+}
+
+template <typename TensorType>
+void TestTensor2D() {
+  TensorType tensor2d_square{
+      {true, false, true}, {false, true, true}, {true, false, false}};
+  Span<bool, 2> span = CreateSpan(tensor2d_square);
+  BOOST_TEST(span == tensor2d_square);
+  BOOST_TEST(span.data() == tensor2d_square.data());
+}
+
+template <typename TensorType>
+void TestTensor3D() {
+  const TensorType tensor3d_const{{{1, 2}, {3, 4}, {5, 6}},
+                                  {{7, 8}, {9, 10}, {11, 12}},
+                                  {{13, 14}, {15, 16}, {17, 18}},
+                                  {{19, 20}, {21, 22}, {23, 24}}};
+  Span<const typename TensorType::value_type, 3> span =
+      CreateSpan(tensor3d_const);
+  BOOST_TEST(span == tensor3d_const);
+  BOOST_TEST(span.data() == tensor3d_const.data());
+}
+}  // namespace
+
 BOOST_AUTO_TEST_CASE(tensor) {
-  {
-    xt::xtensor<float, 1> tensor1d{41.0, 42.0, 43.0, 44.0, 45.0};
-    Span<float, 1> span = CreateSpan(tensor1d);
-    BOOST_TEST(span == tensor1d);
-    BOOST_TEST(span.data() == tensor1d.data());
-  }
-  {
-    xt::xtensor<bool, 2> tensor2d_square{
-        {true, false, true}, {false, true, true}, {true, false, false}};
-    Span<bool, 2> span = CreateSpan(tensor2d_square);
-    BOOST_TEST(span == tensor2d_square);
-    BOOST_TEST(span.data() == tensor2d_square.data());
-  }
-  {
-    const xt::xtensor<int, 3> tensor3d_const{{{1, 2}, {3, 4}, {5, 6}},
-                                             {{7, 8}, {9, 10}, {11, 12}},
-                                             {{13, 14}, {15, 16}, {17, 18}},
-                                             {{19, 20}, {21, 22}, {23, 24}}};
-    Span<const int, 3> span = CreateSpan(tensor3d_const);
-    BOOST_TEST(span == tensor3d_const);
-    BOOST_TEST(span.data() == tensor3d_const.data());
-  }
+  TestTensor1D<::xt::xtensor<float, 1>>();
+  TestTensor2D<::xt::xtensor<bool, 2>>();
+  TestTensor3D<::xt::xtensor<int, 3>>();
+}
+
+BOOST_AUTO_TEST_CASE(utensor) {
+  TestTensor1D<aocommon::xt::UTensor<long double, 1>>();
+  TestTensor2D<aocommon::xt::UTensor<bool, 2>>();
+  TestTensor3D<aocommon::xt::UTensor<short, 3>>();
 }
 
 BOOST_AUTO_TEST_SUITE_END()

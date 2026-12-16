@@ -8,11 +8,11 @@
 #include <vector>
 #include <limits>
 #include <cstring>
+#include <optional>
 #include <utility>  // pair
 
 #include <aocommon/xt/span.h>
 
-#include "RuntimeWrapper.h"
 #include "ProxyInfo.h"
 #include "Types.h"
 #include "Plan.h"
@@ -161,7 +161,10 @@ class Proxy {
       const aocommon::xt::Span<std::pair<unsigned int, unsigned int>, 1>&
           baselines,
       const aocommon::xt::Span<unsigned int, 1>& aterm_offsets,
-      const aocommon::xt::Span<float, 2>& taper);
+      const aocommon::xt::Span<std::complex<float>, 5>& aterms_beam,
+      const aocommon::xt::Span<float, 2>& taper,
+      const aocommon::xt::Span<float, 1>& scaled_ncp, const float channel_width,
+      const bool cache_phasors = true);
 
   /**
    * @brief Compute a hessian, gradient and residual per time slot for station
@@ -206,6 +209,19 @@ class Proxy {
       const aocommon::xt::Span<Matrix2x2<std::complex<float>>, 5>&
           aterm_derivatives,
       aocommon::xt::Span<double, 4>& hessian,
+      aocommon::xt::Span<double, 3>& gradient,
+      aocommon::xt::Span<double, 1>& residual);
+
+  void calibrate_update_cost(
+      const int antenna_nr, const int start_subgrid, const int offset_subgrid,
+      const aocommon::xt::Span<Matrix2x2<std::complex<float>>, 5>& aterms,
+      aocommon::xt::Span<double, 1>& residual);
+
+  void calibrate_update_gradient(
+      const int antenna_nr, const int start_subgrid, const int offset_subgrid,
+      const aocommon::xt::Span<Matrix2x2<std::complex<float>>, 5>& aterms,
+      const aocommon::xt::Span<Matrix2x2<std::complex<float>>, 5>&
+          aterm_derivatives,
       aocommon::xt::Span<double, 3>& gradient,
       aocommon::xt::Span<double, 1>& residual);
 
@@ -290,7 +306,7 @@ class Proxy {
       shape_array[i] = dimension;
       bytes *= dimension;
     }
-    std::unique_ptr<auxiliary::Memory> memory = allocate_memory(bytes);
+    std::unique_ptr<auxiliary::Memory> memory = Proxy::allocate_memory(bytes);
     T* ptr = reinterpret_cast<T*>(memory->data());
     memory_.push_back(std::move(memory));
     return aocommon::xt::CreateSpan(ptr, shape_array);
@@ -408,7 +424,10 @@ class Proxy {
       Tensor<std::complex<float>, 6>&& visibilities, Tensor<float, 6>&& weights,
       Tensor<UVW<float>, 3>&& uvw,
       Tensor<std::pair<unsigned int, unsigned int>, 2>&& baselines,
-      const aocommon::xt::Span<float, 2>& taper) {
+      const aocommon::xt::Span<std::complex<float>, 5>& aterms_beam,
+      const aocommon::xt::Span<float, 2>& taper,
+      const aocommon::xt::Span<float, 1>& scaled_ncp, const float channel_width,
+      const bool cache_phasors) {
     throw std::runtime_error(
         "do_calibrate_init is not implemented by this proxy");
   }
@@ -423,6 +442,25 @@ class Proxy {
       aocommon::xt::Span<double, 1>& residual) {
     throw std::runtime_error(
         "do_calibrate_update is not implemented by this proxy");
+  }
+
+  virtual void do_calibrate_update_cost(
+      const int antenna_nr, const int start_subgrid, const int offset_subgrid,
+      const aocommon::xt::Span<Matrix2x2<std::complex<float>>, 5>& aterms,
+      aocommon::xt::Span<double, 1>& residual) {
+    throw std::runtime_error(
+        "do_calibrate_update_cost is not implemented by this proxy");
+  }
+
+  virtual void do_calibrate_update_gradient(
+      const int antenna_nr, const int start_subgrid, const int offset_subgrid,
+      const aocommon::xt::Span<Matrix2x2<std::complex<float>>, 5>& aterms,
+      const aocommon::xt::Span<Matrix2x2<std::complex<float>>, 5>&
+          aterm_derivatives,
+      aocommon::xt::Span<double, 3>& gradient,
+      aocommon::xt::Span<double, 1>& residual) {
+    throw std::runtime_error(
+        "do_calibrate_update_gradient is not implemented by this proxy");
   }
 
   virtual void do_calibrate_finish() {}

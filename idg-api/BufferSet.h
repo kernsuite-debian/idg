@@ -65,6 +65,10 @@ class BufferSet {
     init(width, cellsize, max_w, shiftl, shiftm, options);
   }
 
+  virtual void set_smearing_parameters(float scaled_ncp_u, float scaled_ncp_v,
+                                       float scaled_ncp_w,
+                                       float chan_width) = 0;
+
   /**
    * @brief Initialize buffers for the data to be processed
    *

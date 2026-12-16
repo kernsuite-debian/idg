@@ -70,6 +70,10 @@ class DegridderBuffer : public virtual Buffer {
   // Destructor
   virtual ~DegridderBuffer(){};
 
+  virtual void set_smearing_parameters(float scaled_ncp_u, float scaled_ncp_v,
+                                       float scaled_ncp_w,
+                                       float chan_width) = 0;
+
   /** \brief Request a visibility to compute later
    *  \param rowId [in] unique identifier used to read the data
    *  \param timeIndex [in] 0 <= timeIndex < NR_TIMESTEPS

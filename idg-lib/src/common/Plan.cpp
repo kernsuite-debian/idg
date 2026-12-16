@@ -278,12 +278,7 @@ void Plan::initialize(
   const bool plan_strict = options.plan_strict;
 
   // Temporary metadata vector for individual baselines
-  const size_t max_nr_subgrids_per_baseline =
-      max_nr_timesteps_per_subgrid > 0
-          ? ((nr_timesteps + max_nr_timesteps_per_subgrid) /
-             max_nr_timesteps_per_subgrid) +
-                1
-          : nr_timesteps;
+  const size_t max_nr_subgrids_per_baseline = nr_timesteps;
   xt::xtensor<Metadata, 2> metadata_(
       {nr_baselines, nr_channels * max_nr_subgrids_per_baseline});
 

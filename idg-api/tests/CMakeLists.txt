@@ -1,7 +1,7 @@
 # Copyright (C) 2020 ASTRON (Netherlands Institute for Radio Astronomy)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-project(test-idg-api.x)
+project(test-idg-api.x LANGUAGES CXX)
 
 set(${PROJECT_NAME}_sources main.cpp gridder-common.cpp tGridder.cpp
                             tDegridder.cpp)

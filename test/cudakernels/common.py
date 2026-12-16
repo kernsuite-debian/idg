@@ -1,7 +1,8 @@
 import os
 import re
 from ctypes import cdll
-from cuda import cuda, nvrtc
+from cuda.bindings import driver as cuda
+from cuda.bindings import nvrtc as nvrtc
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -11,6 +12,11 @@ from idg.data import Data
 
 
 def get_cuda_dir():
+    # First try to get the CUDA_ROOT environment variable
+    cuda_dir = os.environ.get("CUDA_ROOT")
+    if cuda_dir is not None:
+        return cuda_dir
+
     # NVRTC is used, so we should be able to find libnvrtc.so
     handle = cdll.LoadLibrary("libnvrtc.so")
 
@@ -109,7 +115,8 @@ def cuda_initialize():
     cuda_check(err)
 
     # Create context
-    err, context = cuda.cuCtxCreate(0, device)
+    params = cuda.CUctxCreateParams()
+    err, context = cuda.cuCtxCreate(params, 0, device)
     cuda_check(err)
 
     return device, context

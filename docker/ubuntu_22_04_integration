@@ -1,0 +1,99 @@
+FROM ubuntu:22.04
+
+# Use specific versions of aoflagger and everybeam. When changing the version,
+# this docker file changes and CI will update the docker image.
+ENV AOFLAGGER_VERSION v3.4.0
+ENV CASACORE_VERSION=v3.8.0
+ENV EVERYBEAM_VERSION v0.7.4
+RUN export DEBIAN_FRONTEND="noninteractive" && \
+	apt-get update && \
+    apt-get install -y \
+		bison \
+		build-essential \
+		clang-format-14 \
+		cmake \
+		doxygen \
+		flex \
+		gcovr \
+		gfortran \
+		git \
+		libarmadillo-dev \
+		libboost-date-time-dev \
+		libboost-filesystem-dev \
+		libboost-program-options-dev \
+		libboost-python-dev \
+		libboost-test-dev \
+		libcfitsio-dev \
+		libfftw3-dev \
+		libgsl-dev \
+		libgtkmm-3.0-dev \
+		libhdf5-serial-dev \
+		liblua5.3-dev \
+		libpng-dev \
+		ninja-build \
+		pkg-config \
+		pybind11-dev \
+		python3-dev \
+		python3-full \
+		python3-pip \
+		wcslib-dev \
+		wget \
+	&& \
+	rm -rf /var/lib/apt/lists/*
+# Create a Python virtual environment with necessary modules for Casacore and
+# DP3 tests. The Ubuntu packages are not always recent enough.
+RUN python3 -m venv /idgenv \
+  && /idgenv/bin/pip install h5py 'numpy<2' pytest astropy --no-binary=h5py
+# Install WSRT Measures (extra casacore data, for integration tests)
+# Note: The file on the server is updated daily. When warnings regarding leap
+# seconds appear, ignore them or regenerate the docker image.
+RUN mkdir -p /usr/share/casacore/data \
+	&& cd /usr/share/casacore/data \
+	&& wget -nv https://www.astron.nl/iers/WSRT_Measures.ztar \
+	&& tar xfz WSRT_Measures.ztar \
+	&& rm WSRT_Measures.ztar
+# The casacore version in Ubuntu is too old to support C++20, so install a more recent one.
+RUN mkdir -p /external/casacore && \
+	git clone https://github.com/casacore/casacore.git /external/casacore/src && \
+	git -C /external/casacore/src checkout ${CASACORE_VERSION} && \
+	cmake -S /external/casacore/src -B /external/casacore/build -DPython3_EXECUTABLE=/idgenv/bin/python3 -DBUILD_TESTING=OFF -DDATA_DIR=/usr/share/casacore/data && \
+	cmake --build /external/casacore/build -j && \
+	cmake --install /external/casacore/build && \
+	rm -rf /external/casacore
+ENV LD_LIBRARY_PATH=${LD_LIBRARY_PATH}:/usr/local/lib/
+RUN cd /external \
+	&& git clone --depth 1 https://github.com/casacore/python-casacore.git \
+	&& cd /external/python-casacore \
+	&& /idgenv/bin/pip install . \
+	&& cd /external \
+	&& rm -rf /external/python-casacore \
+	&& /idgenv/bin/python3 -c "import casacore.tables ; print('Using casacore from path: ' + casacore.tables.__file__);"
+# Build aoflagger3
+RUN mkdir -p /external/aoflagger \
+	&& git clone https://gitlab.com/aroffringa/aoflagger.git /external/aoflagger/src \
+	&& git -C /external/aoflagger/src checkout ${AOFLAGGER_VERSION} \
+	&& cmake -G Ninja -S /external/aoflagger/src -B /external/aoflagger/build -DCMAKE_INSTALL_PREFIX=/usr \
+	&& cmake --build /external/aoflagger/build -j \
+	&& cmake --install /external/aoflagger/build \
+	&& rm -rf /external/aoflagger
+# Build EveryBeam
+RUN mkdir -p /external/everybeam \
+	&& git clone https://git.astron.nl/RD/EveryBeam.git /external/everybeam/src \
+	&& git -C /external/everybeam/src checkout ${EVERYBEAM_VERSION} \
+	&& cmake -G Ninja -S /external/everybeam/src -B /external/everybeam/build -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_WITH_PYTHON=1 -DPython3_LIBRARY_DIR=/idgenv/lib/python3.10/site-packages \
+	&& cmake --build /external/everybeam/build -j \
+	&& cmake --install /external/everybeam/build \
+  && mkdir /idgenv/share \
+	&& ln -s /usr/share/everybeam /idgenv/share/everybeam \
+	&& rm -rf /external/everybeam
+# Install pip dependencies
+RUN /idgenv/bin/pip3 install \
+		astropy \
+		black \
+		cmake-format \
+		matplotlib \
+		numpy \
+		pytest \
+		scipy \
+		sphinx \
+		sphinx-rtd-theme \

@@ -2,6 +2,10 @@
 #include "OptimizedKernels.h"
 #include "kernels/Kernels.h"
 
+#ifdef HAVE_LIBDIRAC
+#include <Dirac.h>
+#undef complex
+#endif /* HAVE_LIBDIRAC */
 namespace idg {
 namespace kernel {
 namespace cpu {
@@ -99,11 +103,42 @@ void OptimizedKernels::run_calibrate(KERNEL_CALIBRATE_ARGUMENTS) {
   pmt::State states[2];
   states[0] = power_meter_->Read();
   kernel_calibrate(nr_subgrids, nr_polarizations, grid_size, subgrid_size,
-                   image_size, w_step_in_lambda, shift, max_nr_timesteps,
-                   nr_channels, nr_stations, nr_terms, nr_time_slots, uvw,
-                   wavenumbers, visibilities, weights, aterms,
-                   aterm_derivatives, aterm_indices, metadata, subgrid, phasors,
-                   hessian, gradient, residual);
+                   image_size, w_step_in_lambda, shift, nr_channels,
+                   nr_stations, nr_terms, nr_time_slots, uvw, wavenumbers,
+                   visibilities, weights, aterms, aterm_derivatives,
+                   aterm_indices, metadata, subgrid, phasors, hessian, gradient,
+                   residual);
+  states[1] = power_meter_->Read();
+  if (report_) {
+    report_->update<Report::calibrate>(states[0], states[1]);
+  }
+}
+
+void OptimizedKernels::run_calibrate_cost(KERNEL_CALIBRATE_COST_ARGUMENTS) {
+  pmt::State states[2];
+  states[0] = power_meter_->Read();
+  kernel_calibrate_cost(nr_subgrids, nr_polarizations, grid_size, subgrid_size,
+                        image_size, w_step_in_lambda, shift, nr_channels,
+                        start_subgrid, offset_subgrid, nr_channel_blocks,
+                        nr_stations, nr_terms, nr_time_slots, uvw, wavenumbers,
+                        visibilities, weights, aterms, aterm_indices, metadata,
+                        subgrid, phasors, residual);
+  states[1] = power_meter_->Read();
+  if (report_) {
+    report_->update<Report::calibrate>(states[0], states[1]);
+  }
+}
+
+void OptimizedKernels::run_calibrate_gradient(
+    KERNEL_CALIBRATE_GRADIENT_ARGUMENTS) {
+  pmt::State states[2];
+  states[0] = power_meter_->Read();
+  kernel_calibrate_gradient(
+      nr_subgrids, nr_polarizations, grid_size, subgrid_size, image_size,
+      w_step_in_lambda, shift, nr_channels, start_subgrid, offset_subgrid,
+      nr_channel_blocks, nr_stations, nr_terms, nr_time_slots, uvw, wavenumbers,
+      visibilities, weights, aterms, aterm_derivatives, aterm_indices, metadata,
+      subgrid, phasors, gradient, residual);
   states[1] = power_meter_->Read();
   if (report_) {
     report_->update<Report::calibrate>(states[0], states[1]);
@@ -112,8 +147,8 @@ void OptimizedKernels::run_calibrate(KERNEL_CALIBRATE_ARGUMENTS) {
 
 void OptimizedKernels::run_calibrate_phasor(KERNEL_CALIBRATE_PHASOR_ARGUMENTS) {
   kernel_phasor(nr_subgrids, grid_size, subgrid_size, image_size,
-                w_step_in_lambda, shift, max_nr_timesteps, nr_channels, uvw,
-                wavenumbers, metadata, phasors);
+                w_step_in_lambda, shift, nr_channels, uvw, wavenumbers,
+                metadata, phasors);
 }
 
 /*

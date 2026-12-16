@@ -1,7 +1,7 @@
 # Copyright (C) 2021 ASTRON (Netherlands Institute for Radio Astronomy)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-project(hybrid-cuda-generic-optimized-mp.x)
+project(hybrid-cuda-generic-optimized-mp.x LANGUAGES CXX)
 
 # Set sources
 set(${PROJECT_NAME}_sources main.cpp)

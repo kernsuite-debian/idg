@@ -5,11 +5,16 @@
 #include <memory>
 #include <climits>
 
+#include <boost/math/special_functions/sinc.hpp>
+#include <xtensor/xview.hpp>
+
+#include "common/Math.h"
+
 #include "fftw3.h"
 
 #include "CPU.h"
 
-//#define DEBUG_COMPUTE_JOBSIZE
+// #define DEBUG_COMPUTE_JOBSIZE
 
 using namespace idg::kernel;
 
@@ -424,7 +429,10 @@ void CPU::do_calibrate_init(
     Tensor<std::complex<float>, 6>&& visibilities, Tensor<float, 6>&& weights,
     Tensor<UVW<float>, 3>&& uvw,
     Tensor<std::pair<unsigned int, unsigned int>, 2>&& baselines,
-    const aocommon::xt::Span<float, 2>& taper) {
+    const aocommon::xt::Span<std::complex<float>, 5>& aterms_beam,
+    const aocommon::xt::Span<float, 2>& taper,
+    const aocommon::xt::Span<float, 1>& scaled_ncp, const float channel_width,
+    const bool cache_phasors) {
   // Arguments
   const size_t nr_antennas = plans.size();
   const size_t nr_polarizations = get_grid().shape(1);
@@ -454,11 +462,8 @@ void CPU::do_calibrate_init(
   subgrids.reserve(nr_antennas);
 
   // Allocate phasors for all antennas
-  std::vector<Tensor<std::complex<float>, 4>> phasors;
+  std::vector<Tensor<std::complex<float>, 5>> phasors;
   phasors.reserve(nr_antennas);
-
-  std::vector<int> max_nr_timesteps;
-  max_nr_timesteps.reserve(nr_antennas);
 
   // Start performance measurement
   get_report()->initialize();
@@ -501,11 +506,90 @@ void CPU::do_calibrate_init(
                                      subgrid_size, metadata_ptr, subgrids_ptr,
                                      grid_ptr);
     }
-
     // FFT kernel
     m_kernels->run_subgrid_fft(grid_size, subgrid_size,
                                nr_subgrids * nr_correlations, subgrids_ptr,
                                FFTW_FORWARD);
+
+    // Apply aterms beam
+
+    if (aterms_beam.shape(0)) {
+      for (size_t i = 0; i < nr_subgrids; i++) {
+        const int station1 = metadata_ptr[i].baseline.station1;
+        const int station2 = metadata_ptr[i].baseline.station2;
+
+        for (size_t j = 0; j < subgrid_size; j++) {
+          for (size_t k = 0; k < subgrid_size; k++) {
+            const size_t y = (j + (subgrid_size / 2)) % subgrid_size;
+            const size_t x = (k + (subgrid_size / 2)) % subgrid_size;
+            std::complex<float> pixels[4];
+
+            for (int pol = 0; pol < (int)nr_polarizations; pol++) {
+              pixels[pol] = subgrids_(i, pol, y, x);
+            }
+
+            const std::complex<float>* aterm1 =
+                &aterms_beam(station1, j, k, 0, 0);
+            const std::complex<float>* aterm2 =
+                &aterms_beam(station2, j, k, 0, 0);
+            apply_aterm_degridder(pixels, aterm1, aterm2);
+
+            for (int pol = 0; pol < (int)nr_polarizations; pol++) {
+              subgrids_(i, pol, y, x) = pixels[pol];
+            }
+          }
+        }
+      }
+    }
+
+    // Apply time frequency smearing
+    // Compute l,m,n
+
+    std::array<size_t, 2> subgrid_shape = {subgrid_size, subgrid_size};
+    xt::xtensor<float, 2> l(subgrid_shape);
+    xt::xtensor<float, 2> m(subgrid_shape);
+    xt::xtensor<float, 2> n(subgrid_shape);
+
+    for (unsigned i = 0; i < subgrid_size; i++) {
+      for (unsigned j = 0; j < subgrid_size; j++) {
+        l(i, j) = compute_l(j, subgrid_size, image_size);
+        m(i, j) = compute_m(i, subgrid_size, image_size);
+        n(i, j) = compute_n(l(i, j), m(i, j));
+      }
+    }
+
+    for (size_t i = 0; i < nr_subgrids; i++) {
+      const float freq_scale =
+          2 * channel_width /
+          (frequencies_span(metadata_ptr[i].channel_begin) +
+           frequencies_span(metadata_ptr[i].channel_end - 1));
+
+      // Compute u,v and w offset
+      const float u = (metadata_ptr[i].coordinate.x + (int)subgrid_size / 2 -
+                       (int)grid_size / 2) /
+                      image_size;
+      const float v = (metadata_ptr[i].coordinate.y + (int)subgrid_size / 2 -
+                       (int)grid_size / 2) /
+                      image_size;
+      const float w = w_step * (metadata_ptr[i].coordinate.z + 0.5);
+      for (size_t j = 0; j < subgrid_size; j++) {
+        for (size_t k = 0; k < subgrid_size; k++) {
+          const size_t y = (j + (subgrid_size / 2)) % subgrid_size;
+          const size_t x = (k + (subgrid_size / 2)) % subgrid_size;
+          float x0 = u * l(j, k) + v * m(j, k) + w * n(j, k);
+          float x1 = M_PI * (x0)*freq_scale;
+          float smear_factor =
+              boost::math::sinc_pi(x1) *
+              boost::math::sinc_pi(
+                  M_PI * (l(j, k) * (v * scaled_ncp[2] - w * scaled_ncp[1]) +
+                          m(j, k) * (w * scaled_ncp[0] - u * scaled_ncp[2]) +
+                          n(j, k) * (u * scaled_ncp[1] - v * scaled_ncp[0])));
+          for (size_t pol = 0; pol < nr_polarizations; pol++) {
+            subgrids_(i, pol, y, x) *= smear_factor;
+          }
+        }
+      }
+    }
 
     // Apply taper
     for (size_t i = 0; i < nr_subgrids; i++) {
@@ -523,28 +607,26 @@ void CPU::do_calibrate_init(
     // Store subgrids for current antenna
     subgrids.push_back(std::move(subgrids_tensor));
 
-    // Get max number of timesteps for any subgrid
-    const size_t max_nr_timesteps_ =
-        plans[antenna_nr][0]->get_max_nr_timesteps_subgrid();
-    max_nr_timesteps.push_back(max_nr_timesteps_);
-
     // Allocate phasors for current antenna
-    Tensor<std::complex<float>, 4> phasors_tensor =
-        allocate_tensor<std::complex<float>, 4>(
-            {nr_subgrids * max_nr_timesteps_, nr_channels, subgrid_size,
-             subgrid_size});
-    aocommon::xt::Span<std::complex<float>, 4> phasors_ = phasors_tensor.Span();
+    Tensor<std::complex<float>, 5> phasors_tensor =
+        allocate_tensor<std::complex<float>, 5>({nr_baselines, nr_timesteps,
+                                                 nr_channels, subgrid_size,
+                                                 subgrid_size});
+    aocommon::xt::Span<std::complex<float>, 5> phasors_ = phasors_tensor.Span();
     phasors_.fill(std::complex<float>(0, 0));
 
-    // Compute phasors
-    const idg::UVW<float>* uvw_ptr = &uvw.Span()(antenna_nr, 0, 0);
-    m_kernels->run_calibrate_phasor(
-        nr_subgrids, grid_size, subgrid_size, image_size, w_step, shift_ptr,
-        max_nr_timesteps_, nr_channels, uvw_ptr, wavenumbers.Span().data(),
-        metadata_ptr, phasors_.data());
+    // Cache phasors, if requested
+    if (cache_phasors) {
+      // Compute phasors
+      const idg::UVW<float>* uvw_ptr = &uvw.Span()(antenna_nr, 0, 0);
+      m_kernels->run_calibrate_phasor(
+          nr_subgrids, grid_size, subgrid_size, image_size, w_step, shift_ptr,
+          nr_channels, uvw_ptr, wavenumbers.Span().data(), metadata_ptr,
+          phasors_.data());
 
-    // Store phasors for current antenna
-    phasors.push_back(std::move(phasors_tensor));
+      // Store phasors for current antenna
+      phasors.push_back(std::move(phasors_tensor));
+    }
   }  // end for antennas
 
   // End performance measurement
@@ -563,8 +645,7 @@ void CPU::do_calibrate_init(
                        .uvw = std::move(uvw),
                        .baselines = std::move(baselines),
                        .subgrids = std::move(subgrids),
-                       .phasors = std::move(phasors),
-                       .max_nr_timesteps = std::move(max_nr_timesteps)};
+                       .phasors = std::move(phasors)};
 }
 
 void CPU::do_calibrate_update(
@@ -580,6 +661,8 @@ void CPU::do_calibrate_update(
   }
 
   // Arguments
+  const size_t nr_baselines = m_calibrate_state.nr_baselines;
+  const size_t nr_timesteps = m_calibrate_state.nr_timesteps;
   const size_t nr_subgrids =
       m_calibrate_state.plans[antenna_nr][0]->get_nr_subgrids();
   const size_t nr_channels = m_calibrate_state.wavenumbers.Span().size();
@@ -618,22 +701,203 @@ void CPU::do_calibrate_update(
       &m_calibrate_state.weights.Span()(antenna_nr, 0, 0, 0, 0, 0);
   std::complex<float>* subgrids_ptr =
       m_calibrate_state.subgrids[antenna_nr].Span().data();
-  std::complex<float>* phasors_ptr =
-      m_calibrate_state.phasors[antenna_nr].Span().data();
+  std::complex<float>* phasors_ptr;
+  Tensor<std::complex<float>, 5> phasors_tensor;
+  if (m_calibrate_state.phasors.size() > 0) {
+    phasors_ptr = m_calibrate_state.phasors[antenna_nr].Span().data();
+  } else {
+    phasors_tensor = allocate_tensor<std::complex<float>, 5>(
+        {nr_baselines, nr_timesteps, nr_channels, subgrid_size, subgrid_size});
+    aocommon::xt::Span<std::complex<float>, 5> phasors_ = phasors_tensor.Span();
+    phasors_.fill(std::complex<float>(0, 0));
+    phasors_ptr = phasors_.data();
+    // Compute phasors
+    m_kernels->run_calibrate_phasor(
+        nr_subgrids, grid_size, subgrid_size, image_size, w_step, shift_ptr,
+        nr_channels, uvw_ptr, wavenumbers_ptr, metadata_ptr, phasors_ptr);
+  }
   double* hessian_ptr = hessian.data();
   double* gradient_ptr = gradient.data();
   double* residual_ptr = residual.data();
 
-  const size_t max_nr_timesteps =
-      m_calibrate_state.max_nr_timesteps[antenna_nr];
-
   // Run calibration update step
   m_kernels->run_calibrate(
       nr_subgrids, nr_polarizations, grid_size, subgrid_size, image_size,
-      w_step, shift_ptr, max_nr_timesteps, nr_channels, nr_terms, nr_stations,
-      nr_timeslots, uvw_ptr, wavenumbers_ptr, visibilities_ptr, weights_ptr,
-      aterm_ptr, aterm_derivative_ptr, aterm_idx_ptr, metadata_ptr,
-      subgrids_ptr, phasors_ptr, hessian_ptr, gradient_ptr, residual_ptr);
+      w_step, shift_ptr, nr_channels, nr_terms, nr_stations, nr_timeslots,
+      uvw_ptr, wavenumbers_ptr, visibilities_ptr, weights_ptr, aterm_ptr,
+      aterm_derivative_ptr, aterm_idx_ptr, metadata_ptr, subgrids_ptr,
+      phasors_ptr, hessian_ptr, gradient_ptr, residual_ptr);
+
+  // Performance reporting
+  const size_t current_nr_subgrids = nr_subgrids;
+  const size_t current_nr_timesteps =
+      m_calibrate_state.plans[antenna_nr][0]->get_nr_timesteps();
+  const size_t current_nr_visibilities = current_nr_timesteps * nr_channels;
+  get_report()->update_total(current_nr_subgrids, current_nr_timesteps,
+                             current_nr_visibilities);
+}
+
+void CPU::do_calibrate_update_cost(
+    const int antenna_nr, const int start_subgrid, const int offset_subgrid,
+    const aocommon::xt::Span<Matrix2x2<std::complex<float>>, 5>& aterms,
+    aocommon::xt::Span<double, 1>& residual) {
+  if (m_calibrate_state.plans.empty()) {
+    throw std::runtime_error("Calibration was not initialized. Can not update");
+  }
+
+  // Arguments
+  const size_t nr_baselines = m_calibrate_state.nr_baselines;
+  const size_t nr_timesteps = m_calibrate_state.nr_timesteps;
+  const size_t nr_subgrids =
+      m_calibrate_state.plans[antenna_nr][0]->get_nr_subgrids();
+  const size_t nr_channels = m_calibrate_state.wavenumbers.Span().size();
+  const size_t nr_channel_blocks = aterms.shape(0);
+  const size_t nr_terms = 1;  // only one aterm for cost
+  const size_t subgrid_size = aterms.shape(4);
+  assert(subgrid_size == aterms.shape(3));
+  const size_t nr_stations = aterms.shape(2);
+  const size_t nr_timeslots = aterms.shape(1);
+  const size_t nr_polarizations = get_grid().shape(1);
+  const size_t grid_size = get_grid().shape(2);
+  assert(get_grid().shape(3) == grid_size);
+  const float image_size = grid_size * m_cache_state.cell_size;
+  const float w_step = m_cache_state.w_step;
+
+  // Performance measurement
+  if (antenna_nr == 0) {
+    get_report()->initialize(nr_channels, subgrid_size, 0, nr_terms);
+  }
+
+  // Data pointers
+  float* shift_ptr = m_cache_state.shift.data();
+  float* wavenumbers_ptr = m_calibrate_state.wavenumbers.Span().data();
+  const std::complex<float>* aterm_ptr =
+      reinterpret_cast<const std::complex<float>*>(aterms.data());
+  const unsigned int* aterm_idx_ptr =
+      m_calibrate_state.plans[antenna_nr][0]->get_aterm_indices_ptr();
+  const Metadata* metadata_ptr =
+      m_calibrate_state.plans[antenna_nr][0]->get_metadata_ptr();
+  UVW<float>* uvw_ptr = &m_calibrate_state.uvw.Span()(antenna_nr, 0, 0);
+  std::complex<float>* visibilities_ptr =
+      reinterpret_cast<std::complex<float>*>(
+          &m_calibrate_state.visibilities.Span()(antenna_nr, 0, 0, 0, 0, 0));
+  float* weights_ptr =
+      &m_calibrate_state.weights.Span()(antenna_nr, 0, 0, 0, 0, 0);
+  std::complex<float>* subgrids_ptr =
+      m_calibrate_state.subgrids[antenna_nr].Span().data();
+  std::complex<float>* phasors_ptr;
+  Tensor<std::complex<float>, 5> phasors_tensor;
+  if (m_calibrate_state.phasors.size() > 0) {
+    phasors_ptr = m_calibrate_state.phasors[antenna_nr].Span().data();
+  } else {
+    phasors_tensor = allocate_tensor<std::complex<float>, 5>(
+        {nr_baselines, nr_timesteps, nr_channels, subgrid_size, subgrid_size});
+    aocommon::xt::Span<std::complex<float>, 5> phasors_ = phasors_tensor.Span();
+    phasors_.fill(std::complex<float>(0, 0));
+    phasors_ptr = phasors_.data();
+    // Compute phasors
+    m_kernels->run_calibrate_phasor(
+        nr_subgrids, grid_size, subgrid_size, image_size, w_step, shift_ptr,
+        nr_channels, uvw_ptr, wavenumbers_ptr, metadata_ptr, phasors_ptr);
+  }
+  double* residual_ptr = residual.data();
+
+  // Run calibration update step
+  m_kernels->run_calibrate_cost(
+      nr_subgrids, nr_polarizations, grid_size, subgrid_size, image_size,
+      w_step, shift_ptr, nr_channels, start_subgrid, offset_subgrid,
+      nr_channel_blocks, nr_terms, nr_stations, nr_timeslots, uvw_ptr,
+      wavenumbers_ptr, visibilities_ptr, weights_ptr, aterm_ptr, aterm_idx_ptr,
+      metadata_ptr, subgrids_ptr, phasors_ptr, residual_ptr);
+
+  // Performance reporting
+  const size_t current_nr_subgrids = nr_subgrids;
+  const size_t current_nr_timesteps =
+      m_calibrate_state.plans[antenna_nr][0]->get_nr_timesteps();
+  const size_t current_nr_visibilities = current_nr_timesteps * nr_channels;
+  get_report()->update_total(current_nr_subgrids, current_nr_timesteps,
+                             current_nr_visibilities);
+}
+
+void CPU::do_calibrate_update_gradient(
+    const int antenna_nr, const int start_subgrid, const int offset_subgrid,
+    const aocommon::xt::Span<Matrix2x2<std::complex<float>>, 5>& aterms,
+    const aocommon::xt::Span<Matrix2x2<std::complex<float>>, 5>&
+        aterm_derivatives,
+    aocommon::xt::Span<double, 3>& gradient,
+    aocommon::xt::Span<double, 1>& residual) {
+  if (m_calibrate_state.plans.empty()) {
+    throw std::runtime_error("Calibration was not initialized. Can not update");
+  }
+
+  // Arguments
+  const size_t nr_baselines = m_calibrate_state.nr_baselines;
+  const size_t nr_timesteps = m_calibrate_state.nr_timesteps;
+  const size_t nr_subgrids =
+      m_calibrate_state.plans[antenna_nr][0]->get_nr_subgrids();
+  const size_t nr_channels = m_calibrate_state.wavenumbers.Span().size();
+  const size_t nr_channel_blocks = aterms.shape(0);
+  const size_t nr_terms = aterm_derivatives.shape(2);
+  const size_t subgrid_size = aterms.shape(4);
+  assert(subgrid_size == aterms.shape(3));
+  const size_t nr_stations = aterms.shape(2);
+  const size_t nr_timeslots = aterms.shape(1);
+  const size_t nr_polarizations = get_grid().shape(1);
+  const size_t grid_size = get_grid().shape(2);
+  assert(get_grid().shape(3) == grid_size);
+  const float image_size = grid_size * m_cache_state.cell_size;
+  const float w_step = m_cache_state.w_step;
+
+  // Performance measurement
+  if (antenna_nr == 0) {
+    get_report()->initialize(nr_channels, subgrid_size, 0, nr_terms);
+  }
+
+  // Data pointers
+  float* shift_ptr = m_cache_state.shift.data();
+  float* wavenumbers_ptr = m_calibrate_state.wavenumbers.Span().data();
+  const std::complex<float>* aterm_ptr =
+      reinterpret_cast<const std::complex<float>*>(aterms.data());
+  const std::complex<float>* aterm_derivative_ptr =
+      reinterpret_cast<const std::complex<float>*>(aterm_derivatives.data());
+  const unsigned int* aterm_idx_ptr =
+      m_calibrate_state.plans[antenna_nr][0]->get_aterm_indices_ptr();
+  const Metadata* metadata_ptr =
+      m_calibrate_state.plans[antenna_nr][0]->get_metadata_ptr();
+  UVW<float>* uvw_ptr = &m_calibrate_state.uvw.Span()(antenna_nr, 0, 0);
+  std::complex<float>* visibilities_ptr =
+      reinterpret_cast<std::complex<float>*>(
+          &m_calibrate_state.visibilities.Span()(antenna_nr, 0, 0, 0, 0, 0));
+  float* weights_ptr =
+      &m_calibrate_state.weights.Span()(antenna_nr, 0, 0, 0, 0, 0);
+  std::complex<float>* subgrids_ptr =
+      m_calibrate_state.subgrids[antenna_nr].Span().data();
+  std::complex<float>* phasors_ptr;
+  Tensor<std::complex<float>, 5> phasors_tensor;
+  if (m_calibrate_state.phasors.size() > 0) {
+    phasors_ptr = m_calibrate_state.phasors[antenna_nr].Span().data();
+  } else {
+    phasors_tensor = allocate_tensor<std::complex<float>, 5>(
+        {nr_baselines, nr_timesteps, nr_channels, subgrid_size, subgrid_size});
+    aocommon::xt::Span<std::complex<float>, 5> phasors_ = phasors_tensor.Span();
+    phasors_.fill(std::complex<float>(0, 0));
+    phasors_ptr = phasors_.data();
+    // Compute phasors
+    m_kernels->run_calibrate_phasor(
+        nr_subgrids, grid_size, subgrid_size, image_size, w_step, shift_ptr,
+        nr_channels, uvw_ptr, wavenumbers_ptr, metadata_ptr, phasors_ptr);
+  }
+  double* gradient_ptr = gradient.data();
+  double* residual_ptr = residual.data();
+
+  // Run calibration update step
+  m_kernels->run_calibrate_gradient(
+      nr_subgrids, nr_polarizations, grid_size, subgrid_size, image_size,
+      w_step, shift_ptr, nr_channels, start_subgrid, offset_subgrid,
+      nr_channel_blocks, nr_terms, nr_stations, nr_timeslots, uvw_ptr,
+      wavenumbers_ptr, visibilities_ptr, weights_ptr, aterm_ptr,
+      aterm_derivative_ptr, aterm_idx_ptr, metadata_ptr, subgrids_ptr,
+      phasors_ptr, gradient_ptr, residual_ptr);
 
   // Performance reporting
   const size_t current_nr_subgrids = nr_subgrids;

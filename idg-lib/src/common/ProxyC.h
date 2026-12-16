@@ -148,15 +148,15 @@ void Proxy_init_cache(struct Proxy* p, unsigned int subgrid_size,
  * see the documentation on
  * @verbatim embed:rst:inline :doc:`taper` @endverbatim
  */
-void Proxy_calibrate_init(struct Proxy* p, unsigned int kernel_size,
-                          unsigned int subgrid_size,
-                          unsigned int nr_channel_blocks,
-                          unsigned int nr_channels_per_block,
-                          unsigned int nr_baselines, unsigned int nr_timesteps,
-                          unsigned int nr_timeslots, float* frequencies,
-                          float complex* visibilities, float* weights,
-                          float* uvw, unsigned int* baselines,
-                          unsigned int* aterm_offsets, float* taper);
+void Proxy_calibrate_init(
+    struct Proxy* p, unsigned int kernel_size, unsigned int subgrid_size,
+    unsigned int nr_channel_blocks, unsigned int nr_channels_per_block,
+    unsigned int nr_antennas, unsigned int nr_baselines,
+    unsigned int nr_timesteps, unsigned int nr_timeslots, float* frequencies,
+    float complex* visibilities, float* weights, float* uvw,
+    unsigned int* baselines, unsigned int* aterm_offsets,
+    std::complex<float>* aterms_beam, float* taper, float* scaled_ncp,
+    float channel_width, const bool cache_phasors);
 
 /**
  * @brief Calibration update step
@@ -195,6 +195,21 @@ void Proxy_calibrate_update(struct Proxy* p, const unsigned int antenna_nr,
                             const unsigned int nr_terms, float complex* aterms,
                             float complex* aterm_derivatives, double* hessian,
                             double* gradient, double* residual);
+
+void Proxy_calibrate_update_cost(
+    struct Proxy* p, const unsigned int antenna_nr,
+    const unsigned int start_subgrid, const unsigned int offset_subgrid,
+    const unsigned int nr_channel_blocks, const unsigned int subgrid_size,
+    const unsigned int nr_stations, const unsigned int nr_time_slots,
+    const unsigned int nr_terms, float complex* aterms, double* residual);
+
+void Proxy_calibrate_update_gradient(
+    struct Proxy* p, const unsigned int antenna_nr,
+    const unsigned int start_subgrid, const unsigned int offset_subgrid,
+    const unsigned int nr_channel_blocks, const unsigned int subgrid_size,
+    const unsigned int nr_stations, const unsigned int nr_time_slots,
+    const unsigned int nr_terms, float complex* aterms,
+    float complex* aterm_derivatives, double* gradient, double* residual);
 
 /**
  * Finish  calibration, free internal buffers

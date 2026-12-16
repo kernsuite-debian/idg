@@ -1,7 +1,7 @@
 # Copyright (C) 2020 ASTRON (Netherlands Institute for Radio Astronomy)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-project(hybrid-cuda-generic-optimized)
+project(hybrid-cuda-generic-optimized LANGUAGES CXX)
 
 # Set headers
 include_directories(${IDG_CUDA_INCLUDE_DIR} ${CUDAToolkit_INCLUDE_DIRS})
@@ -16,10 +16,7 @@ set(${PROJECT_NAME}_sources GenericOptimized.cpp GenericOptimizedC.cpp
 # Set build target
 add_library(${PROJECT_NAME} OBJECT ${${PROJECT_NAME}_headers}
                                    ${${PROJECT_NAME}_sources})
-if(NOT BUILD_STATIC_LIBS)
-  set_target_properties(${PROJECT_NAME} PROPERTIES COMPILE_FLAGS "-fPIC"
-                                                   SOVERSION 0)
-endif()
+target_link_libraries(${PROJECT_NAME} PRIVATE PkgConfig::FFTW xtensor)
 
 # Set install
 install(FILES ${${PROJECT_NAME}_headers}

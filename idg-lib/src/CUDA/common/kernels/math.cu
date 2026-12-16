@@ -98,6 +98,18 @@ inline __device__ void cmac(float2 &a, float2 b, float2 c)
     a.y = fma(b.y, c.x, a.y);
 }
 
+inline __device__ float sinc(float x) { 
+    // sinc is an even function, so the first two non-zero terms in
+    // the Taylor expansion are the zeroth and second order terms.
+    // The zeroth order term is 1.0.
+    // The second order Taylor term only makes a difference when x^2>eps,
+    // where eps is the machine epsilon
+
+    // square root of the machine epsilon of 32-bit float
+    constexpr float sqrt_eps = 3.452670e-04f;
+    return (fabsf(x) < sqrt_eps) ? 1.0f : sin(x) / x;
+}
+
 template <typename T>
 inline __device__ void apply_avg_aterm_correction_(
     const T C[16], T pixels[4]) {

@@ -56,6 +56,12 @@ class Plan {
 
     // Imaging mode
     Mode mode = Mode::FULL_POLARIZATION;
+
+    // Smearing corrections
+    float scaled_ncp_u = 0.0;
+    float scaled_ncp_v = 0.0;
+    float scaled_ncp_w = 0.0;
+    float chan_width = 0.0;
   };
 
   // Constructors

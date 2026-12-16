@@ -3,7 +3,6 @@
 
 #include "Types.h"
 #include "math.cu"
-#include "KernelDegridder.cuh"
 
 #define ALIGN(N,A) (((N)+(A)-1)/(A)*(A))
 
@@ -29,9 +28,6 @@
  *    -> setting BATCH_SIZE as a multiple of
  *       NUM_THREADS does not improve performance
 **/
-#ifndef BLOCK_SIZE_X
-#define BLOCK_SIZE_X KernelDegridder::block_size_x
-#endif
 #define NUM_THREADS BLOCK_SIZE_X
 
 #ifndef NUM_BLOCKS
@@ -69,6 +65,11 @@ __device__ void prepare_shared(
     const float                w_step,
     const float                shift_l,
     const float                shift_m,
+    const float                scaled_ncp_u,
+    const float                scaled_ncp_v,
+    const float                scaled_ncp_w,
+    const float                chan_width,
+    const float                freq,
     const int                  nr_stations,
     const int                  aterm_idx,
     const Metadata&            metadata,
@@ -99,6 +100,23 @@ __device__ void prepare_shared(
         int x_src = (x + (subgrid_size/2)) % subgrid_size;
         int y_src = (y + (subgrid_size/2)) % subgrid_size;
 
+        // Compute l,m,n for phase offset and phase index
+        const float l_offset = compute_l(x, subgrid_size, image_size);
+        const float m_offset = compute_m(y, subgrid_size, image_size);
+        const float l_index = l_offset + shift_l;
+        const float m_index = m_offset - shift_m;
+        const float n = compute_n(l_index, m_index);
+        const float phase_offset = -(u_offset*l_offset + v_offset*m_offset + w_offset*n);
+
+        const float freq_scale = chan_width / freq;
+        const float x0 = u_offset * l_index + v_offset * m_index + w_offset * n;
+        const float x1 = 0.5 * (x0 ) * freq_scale;
+        const float smear_factor = sinc(x1) *
+                sinc(0.5 *
+                     (l_index * (v_offset * scaled_ncp_w - w_offset * scaled_ncp_v) +
+                      m_index * (w_offset * scaled_ncp_u -u_offset * scaled_ncp_w) +
+                      n * (u_offset * scaled_ncp_v - v_offset * scaled_ncp_u)));
+
         // Load taper
         const float taper_ = taper[y * subgrid_size + x];
 
@@ -107,14 +125,14 @@ __device__ void prepare_shared(
         if (nr_polarizations == 4) {
             for (unsigned pol = 0; pol < nr_polarizations; pol++) {
                 unsigned int pixel_idx = index_subgrid(nr_polarizations, subgrid_size, s, pol, y_src, x_src);
-                pixel[pol] = subgrid[pixel_idx] * taper_;
+                pixel[pol] = subgrid[pixel_idx] * taper_ * smear_factor;
             }
         } else if (nr_polarizations == 1) {
             unsigned int pixel_idx = index_subgrid(nr_polarizations, subgrid_size, s, 0, y_src, x_src);
-            pixel[0] = subgrid[pixel_idx] * taper_;
+            pixel[0] = subgrid[pixel_idx] * taper_ * smear_factor;
             pixel[1] = make_float2(0, 0);
             pixel[2] = make_float2(0, 0);
-            pixel[3] = subgrid[pixel_idx] * taper_;
+            pixel[3] = subgrid[pixel_idx] * taper_ * smear_factor;
         }
 
         // Apply aterm
@@ -128,13 +146,6 @@ __device__ void prepare_shared(
         shared[0][j] = make_float4(pixel[0].x, pixel[0].y, pixel[1].x, pixel[1].y);
         shared[1][j] = make_float4(pixel[2].x, pixel[2].y, pixel[3].x, pixel[3].y);
 
-        // Compute l,m,n for phase offset and phase index
-        const float l_offset = compute_l(x, subgrid_size, image_size);
-        const float m_offset = compute_m(y, subgrid_size, image_size);
-        const float l_index = l_offset + shift_l;
-        const float m_index = m_offset - shift_m;
-        const float n = compute_n(l_index, m_index);
-        const float phase_offset = -(u_offset*l_offset + v_offset*m_offset + w_offset*n);
 
         // Store l_index,m_index,n and phase offset in shared memory
         shared[2][j] = make_float4(l_index, m_index, n, phase_offset);
@@ -254,6 +265,10 @@ __device__ void kernel_degridder_tp(
     const float                       w_step,
     const float                       shift_l,
     const float                       shift_m,
+    const float                       scaled_ncp_u,
+    const float                       scaled_ncp_v,
+    const float                       scaled_ncp_w,
+    const float                       chan_width,
     const int                         nr_channels,
     const int                         current_nr_channels,
     const int                         channel_offset,
@@ -331,9 +346,13 @@ __device__ void kernel_degridder_tp(
                 __syncthreads();
 
                 // Prepare data
+                const float speed_of_light = 299792458.0;
+                float freq = (wavenumbers[channel_offset] + wavenumbers[channel_offset + current_nr_channels - 1]) / (4*M_PI) * speed_of_light;
                 prepare_shared(
                     current_nr_pixels, pixel_offset, nr_polarizations, grid_size,
-                    subgrid_size, image_size, w_step, shift_l, shift_m, nr_stations,
+                    subgrid_size, image_size, w_step, shift_l, shift_m, 
+                    scaled_ncp_u, scaled_ncp_v, scaled_ncp_w, chan_width, freq,
+                    nr_stations,
                     aterm_idx, m, taper, aterms, subgrid);
 
                 __syncthreads();
@@ -363,6 +382,10 @@ __device__ void kernel_degridder_pt(
     const float         w_step,
     const float         shift_l,
     const float         shift_m,
+    const float                       scaled_ncp_u,
+    const float                       scaled_ncp_v,
+    const float                       scaled_ncp_w,
+    const float                       chan_width,
     const int           nr_channels,
     const int           current_nr_channels,
     const int           channel_offset,
@@ -412,10 +435,14 @@ __device__ void kernel_degridder_pt(
 
             __syncthreads();
 
+            const float speed_of_light = 299792458.0;
+            float freq = (wavenumbers[channel_offset] + wavenumbers[channel_offset + current_nr_channels - 1]) / (4*M_PI) * speed_of_light;
             // Prepare data
             prepare_shared(
                 current_nr_pixels, pixel_offset, nr_polarizations, grid_size,
-                subgrid_size, image_size, w_step, shift_l, shift_m, nr_stations,
+                subgrid_size, image_size, w_step, shift_l, shift_m, 
+                scaled_ncp_u, scaled_ncp_v, scaled_ncp_w, chan_width, freq,
+                nr_stations,
                 aterm_idx, m, taper, aterms, subgrid);
 
             __syncthreads();
@@ -474,14 +501,18 @@ __device__ void kernel_degridder_pt(
         for (; (channel_offset + current_nr_channels) <= channel_end; channel_offset += current_nr_channels) { \
             kernel_degridder_tp<current_nr_channels>( \
                 time_offset, nr_polarizations, grid_size, subgrid_size, image_size, w_step, \
-                shift_l, shift_m, nr_channels, current_nr_channels, channel_offset, nr_stations, \
+                shift_l, shift_m, \
+                scaled_ncp_u, scaled_ncp_v, scaled_ncp_w, chan_width, \
+                nr_channels, current_nr_channels, channel_offset, nr_stations, \
                 uvw, wavenumbers, visibilities, taper, aterms, aterm_indices, metadata, subgrid); \
         } \
     } else { \
         for (; (channel_offset + current_nr_channels) <= channel_end; channel_offset += current_nr_channels) { \
             kernel_degridder_pt<1>( \
                 time_offset, nr_polarizations, grid_size, subgrid_size, image_size, w_step, \
-                shift_l, shift_m, nr_channels, current_nr_channels, channel_offset, nr_stations, \
+                shift_l, shift_m, \
+                scaled_ncp_u, scaled_ncp_v,  scaled_ncp_w, chan_width, \
+                nr_channels, current_nr_channels, channel_offset, nr_stations, \
                 uvw, wavenumbers, visibilities, taper, aterms, aterm_indices, metadata, subgrid); \
         } \
     }
@@ -501,6 +532,10 @@ void kernel_degridder(
     const float                      w_step,
     const float                      shift_l,
     const float                      shift_m,
+    const float                      scaled_ncp_u,
+    const float                      scaled_ncp_v,
+    const float                      scaled_ncp_w,
+    const float                      chan_width,
     const int                        nr_channels,
     const int                        nr_stations,
     const UVW<float>*   __restrict__ uvw,

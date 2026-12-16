@@ -23,28 +23,6 @@ IMAGENAME = os.path.join(os.environ["DATADIR"], os.environ["MODELIMAGE"])
 PROXIES = ["idg.CPU.Optimized", "idg.HybridCUDA.GenericOptimized"]
 
 
-@pytest.fixture(params=PROXIES)
-def set_parameters(request):
-    params = {}
-    params["proxy"] = request.param
-    params["nr_timesteps"] = 4
-    params["nr_timeslots"] = 2
-    params["nr_correlations"] = 4
-    # Image related
-    params["padding"] = 1.2
-    params["subgrid_size"] = 40
-    params["taper_support"] = 7
-    params["wterm_support"] = 7
-    params["aterm_support"] = 11
-    # Base function related
-    params["nr_ampl_terms"] = 6
-    params["nr_phase_terms"] = 3
-
-    params["w_step"] = 400.0
-    params["shift"] = np.array((0.0, 0.0), dtype=np.float32)
-    yield params
-
-
 def read_ms(nr_timesteps, nr_correlations):
     ms_dict = {}
     table = casacore.tables.taql(f"SELECT * FROM {MS} WHERE ANTENNA1 != ANTENNA2")
@@ -86,8 +64,27 @@ def read_ms(nr_timesteps, nr_correlations):
     return ms_dict
 
 
-@pytest.mark.parametrize("params", [pytest.lazy_fixture("set_parameters")])
-def test_idgcal(params):
+@pytest.mark.parametrize("proxy", PROXIES)
+def test_idgcal(proxy):
+    params = {
+        "proxy": proxy,
+        "nr_timesteps": 4,
+        "nr_timeslots": 2,
+        "nr_correlations": 4,
+        # Image related
+        "padding": 1.2,
+        "subgrid_size": 40,
+        "taper_support": 7,
+        "wterm_support": 7,
+        "aterm_support": 11,
+        # Base function related
+        "nr_ampl_terms": 6,
+        "nr_phase_terms": 3,
+
+        "w_step": 400.0,
+        "shift": np.array((0.0, 0.0), dtype=np.float32),
+    }
+
     fits_settings = read_fits_parameters(IMAGENAME)
     N0 = fits_settings["N0"]
     ms_dict = read_ms(params["nr_timesteps"], params["nr_correlations"])
@@ -290,6 +287,8 @@ def test_idgcal(params):
     )
     residual_visibilities = visibilities - predicted_visibilities
 
+    aterms_beam = None
+
     proxy.calibrate_init(
         kernel_size,
         frequencies.reshape((1,-1)),
@@ -298,6 +297,7 @@ def test_idgcal(params):
         uvw,
         baselines,
         aterm_offsets,
+        aterms_beam,
         taper,
     )
 
@@ -309,6 +309,8 @@ def test_idgcal(params):
         )
         gradient = np.zeros((nr_timeslots, nr_parameters0), dtype=np.float64)
         residual = np.zeros((1,), dtype=np.float64)
+        gradient1 = np.zeros((nr_timeslots, nr_parameters0), dtype=np.float64)
+        residual1 = np.zeros((1,), dtype=np.float64)
 
         # TODO: can be condensed once refactor is merged
         aterm_ampl = np.repeat(
@@ -349,6 +351,14 @@ def test_idgcal(params):
             i, aterms[np.newaxis,...], aterm_derivatives[np.newaxis,...],
             hessian[np.newaxis,...], gradient[np.newaxis,...], residual
         )
+
+        if params["proxy"] == "idg.CPU.Optimized":
+            proxy.calibrate_update_gradient(
+                i, aterms[np.newaxis,...], aterm_derivatives[np.newaxis,...],
+                gradient1[np.newaxis,...], residual1
+            )
+            assert np.linalg.norm(gradient1 - gradient) < 1e-3
+
 
         # Predict visibilities for current solution
         predicted_visibilities1 = np.zeros(

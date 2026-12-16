@@ -1,9 +1,9 @@
 # Copyright (C) 2020 ASTRON (Netherlands Institute for Radio Astronomy)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-cmake_minimum_required(VERSION 3.8)
+cmake_minimum_required(VERSION 3.17)
 
-set(IDG_VERSION "1.2.0")
+set(IDG_VERSION "1.3.0")
 if(IDG_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)")
   set(IDG_VERSION_MAJOR "${CMAKE_MATCH_1}")
   set(IDG_VERSION_MINOR "${CMAKE_MATCH_2}")
@@ -12,10 +12,12 @@ else()
   message(FATAL_ERROR "Failed to parse IDG_VERSION='${IDG_VERSION}'")
 endif()
 
-project(idg VERSION ${IDG_VERSION})
+project(
+  idg
+  VERSION ${IDG_VERSION}
+  LANGUAGES CXX)
 
 option(WRITE_OUT_SCALAR_BEAM "Write scalar beam to scalar_beam.npy" OFF)
-option(BUILD_STATIC_LIBS "Build static libraries" OFF)
 option(BUILD_WITH_DEMOS "Build with demos" OFF)
 option(BUILD_WITH_MPI "Build with MPI" OFF)
 option(BUILD_PACKAGES "Build package(s)" OFF)
@@ -64,16 +66,16 @@ if(GIT_SUBMODULE)
 endif()
 
 include_directories(${CMAKE_SOURCE_DIR}/external/aocommon/include/)
-include(external/aocommon/CMake/FetchXTensor.cmake)
-include_directories(SYSTEM "${xtensor_SOURCE_DIR}/include")
-include_directories(SYSTEM "${xtl_SOURCE_DIR}/include")
-
-# build shared or static libraries (default: shared)
-if(BUILD_STATIC_LIBS)
-  set(BUILD_SHARED_LIBS FALSE)
-else()
-  set(BUILD_SHARED_LIBS TRUE)
+set(XTENSOR_LIBRARIES xtensor xtensor-python xtensor-blas)
+# Silence warning about FetchContent_Populate being deprecated
+if(POLICY CMP0169)
+  cmake_policy(SET CMP0169 OLD)
 endif()
+include(external/aocommon/CMake/FetchXTensor.cmake)
+
+# build shared libraries
+set(BUILD_SHARED_LIBS TRUE)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 # Set rpath to install directory
 set(CMAKE_INSTALL_RPATH ${CMAKE_INSTALL_PREFIX}/lib ${CMAKE_BINARY_DIR}/lib)
@@ -111,20 +113,10 @@ if(GIT_TAG)
   endif()
 endif()
 
-option(PORTABLE "Build portable binaries" OFF)
-if(PORTABLE)
-  if(DEFINED TARGET_CPU)
-    message(WARNING "You have selected to build PORTABLE binaries. "
-                    "TARGET_CPU settings will be ignored.")
-    unset(TARGET_CPU CACHE)
-  endif()
-else()
-  if(DEFINED TARGET_CPU)
-    add_compile_options(-march=${TARGET_CPU})
-  else()
-    add_compile_options(-march=native)
-  endif()
-endif()
+# User may optionally set `TARGET_CPU` if `PORTABLE=OFF`
+option(PORTABLE "Build portable binaries (with slightly decreased performance)"
+       OFF)
+include(external/aocommon/CMake/SetTargetCPU.cmake)
 
 # MPI
 if(BUILD_WITH_MPI)
@@ -160,6 +152,27 @@ if(BUILD_WITH_PYTHON)
         lib/python${PYTHON_VERSION_MAJOR}.${PYTHON_VERSION_MINOR}/site-packages/idg
     )
   endif()
+endif()
+
+set(LIBDIRAC_PREFIX
+    ""
+    CACHE FILEPATH "Path to libdirac install root")
+if(NOT "${LIBDIRAC_PREFIX}" STREQUAL "")
+  #Find pkg-config and try to find libdirac (only if -DLIBDIRAC_PREFIX given)
+  find_package(PkgConfig REQUIRED)
+  # Set search path to install directory of libdirac
+  set(ENV{PKG_CONFIG_PATH} "${LIBDIRAC_PREFIX}/lib/pkgconfig")
+  pkg_search_module(LIBDIRAC libdirac>=0.8.1)
+endif()
+if(LIBDIRAC_FOUND)
+  message(STATUS "Found libdirac: ${LIBDIRAC_INCLUDE_DIRS}")
+  include_directories(${LIBDIRAC_INCLUDE_DIRS})
+  add_definitions(-DHAVE_LIBDIRAC)
+else()
+  message(
+    STATUS
+      "Libdirac NOT found; LBFGS solve algorithm not available. Set LIBDIRAC_PREFIX to enable."
+  )
 endif()
 
 if(BUILD_TESTING)
