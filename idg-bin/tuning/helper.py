@@ -5,7 +5,7 @@ import pynvml
 import re
 
 import kernel_tuner
-from kernel_tuner.nvml import NVMLObserver
+from kernel_tuner.observers.nvml import NVMLObserver
 
 
 def get_default_parser():
@@ -128,7 +128,6 @@ def run_tuning(
     kernel_arguments,
     tune_params,
     metrics,
-    iterations,
     args
 ):
     tune_power_limit = args.tune_power_limit
@@ -163,9 +162,9 @@ def run_tuning(
             verbose=False,
             metrics=metrics,
             observers=[nvmlobserver],
-            iterations=iterations,
             compiler_options=["-use_fast_math"],
-            block_size_names=["BLOCK_SIZE_X"]
+            block_size_names=["BLOCK_SIZE_X"],
+            lang="cupy"
         )
         return results
 

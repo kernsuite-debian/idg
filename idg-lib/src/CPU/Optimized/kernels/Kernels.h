@@ -25,6 +25,10 @@ void kernel_splitter(KERNEL_SPLITTER_ARGUMENTS);
  */
 void kernel_calibrate(KERNEL_CALIBRATE_ARGUMENTS);
 
+void kernel_calibrate_cost(KERNEL_CALIBRATE_COST_ARGUMENTS);
+
+void kernel_calibrate_gradient(KERNEL_CALIBRATE_GRADIENT_ARGUMENTS);
+
 void kernel_phasor(KERNEL_CALIBRATE_PHASOR_ARGUMENTS);
 
 /*

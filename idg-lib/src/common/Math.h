@@ -91,6 +91,43 @@ inline FUNCTION_ATTRIBUTES void matmul(const T* a, const T* b, T* c) {
 }
 
 template <typename T>
+inline FUNCTION_ATTRIBUTES void matmul_re_im(const T* a, const T* b, T* c) {
+  /* a,b,c : 8x1 vectors
+   * A:2x2 matrix, as 8 vector (re,im) separate
+   * A[0,0]: 0:1, A[0,1]: 2:3
+   * A[1,0]: 4:5, A[1,1]: 6:7
+   * as 4 vector this is
+   * | a[0] a[1] |
+   * | a[2] a[3] |
+   */
+#pragma GCC unroll 4
+  for (unsigned int n = 0; n < 4; n++) {
+    unsigned int row = n / 2;
+    unsigned int col = n % 2;
+
+    // Load elements from matrix a
+    T a0_r = a[(row * 2 + 0) * 2 + 0];  // a[row][0].real
+    T a0_i = a[(row * 2 + 0) * 2 + 1];  // a[row][0].imag
+    T a1_r = a[(row * 2 + 1) * 2 + 0];  // a[row][1].real
+    T a1_i = a[(row * 2 + 1) * 2 + 1];  // a[row][1].imag
+
+    // Load elements from matrix b
+    T b0_r = b[(0 * 2 + col) * 2 + 0];  // b[0][col].real
+    T b0_i = b[(0 * 2 + col) * 2 + 1];  // b[0][col].imag
+    T b1_r = b[(1 * 2 + col) * 2 + 0];  // b[1][col].real
+    T b1_i = b[(1 * 2 + col) * 2 + 1];  // b[1][col].imag
+
+    // Complex multiplication
+    T real_part = (a0_r * b0_r - a0_i * b0_i) + (a1_r * b1_r - a1_i * b1_i);
+    T imag_part = (a0_r * b0_i + a0_i * b0_r) + (a1_r * b1_i + a1_i * b1_r);
+
+    // Store result (row-major)
+    c[(row * 2 + col) * 2 + 0] = real_part;
+    c[(row * 2 + col) * 2 + 1] = imag_part;
+  }
+}
+
+template <typename T>
 inline FUNCTION_ATTRIBUTES void conjugate(const T* a, T* b) {
   float s[8] = {1, -1, 1, -1, 1, -1, 1, -1};
   float* a_ptr = (float*)a;
@@ -141,6 +178,25 @@ inline FUNCTION_ATTRIBUTES void apply_aterm_gridder(T* pixels, const T* aterm1,
 
   // Apply aterm: P = P * A2
   matmul(temp, aterm2, pixels);
+}
+
+template <typename T>
+inline FUNCTION_ATTRIBUTES void apply_aterm_A_P(T* __restrict__ pixels_out,
+                                                const T* __restrict__ pixels_in,
+                                                const T* __restrict__ aterm1) {
+  // Apply aterm: P_out = A1 * P_in
+  matmul_re_im(aterm1, pixels_in, pixels_out);
+}
+
+template <typename T>
+inline FUNCTION_ATTRIBUTES void apply_aterm_P_A(T* __restrict__ pixels,
+                                                const T* __restrict__ aterm2) {
+  T temp[8];
+  // temp=pixels;
+  std::copy(pixels, pixels + 8, temp);
+
+  // Apply aterm: P = P * A2
+  matmul_re_im(temp, aterm2, pixels);
 }
 
 template <typename T>

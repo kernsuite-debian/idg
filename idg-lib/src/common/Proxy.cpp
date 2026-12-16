@@ -77,7 +77,10 @@ void Proxy::calibrate_init(
     const aocommon::xt::Span<std::pair<unsigned int, unsigned int>, 1>&
         baselines,
     const aocommon::xt::Span<unsigned int, 1>& aterm_offsets,
-    const aocommon::xt::Span<float, 2>& taper) {
+    const aocommon::xt::Span<std::complex<float>, 5>& aterms_beam,
+    const aocommon::xt::Span<float, 2>& taper,
+    const aocommon::xt::Span<float, 1>& scaled_ncp, const float channel_width,
+    const bool cache_phasors) {
 #if defined(DEBUG)
   std::cout << __func__ << std::endl;
 #endif
@@ -198,6 +201,7 @@ void Proxy::calibrate_init(
   // Set Plan options
   Plan::Options options;
   options.nr_w_layers = nr_w_layers;
+  options.max_nr_timesteps_per_subgrid = 16;
 
   // Create one plan per antenna
   std::vector<std::vector<std::unique_ptr<Plan>>> plans(nr_antennas);
@@ -226,7 +230,8 @@ void Proxy::calibrate_init(
   // Initialize calibration
   do_calibrate_init(std::move(plans), frequencies, std::move(visibilities1),
                     std::move(weights1), std::move(uvw1), std::move(baselines1),
-                    taper);
+                    aterms_beam, taper, scaled_ncp, channel_width,
+                    cache_phasors);
 }
 
 void Proxy::calibrate_update(
@@ -239,6 +244,25 @@ void Proxy::calibrate_update(
     aocommon::xt::Span<double, 1>& residual) {
   do_calibrate_update(antenna_nr, aterms, aterm_derivatives, hessian, gradient,
                       residual);
+}
+
+void Proxy::calibrate_update_cost(
+    const int antenna_nr, const int start_subgrid, const int offset_subgrid,
+    const aocommon::xt::Span<Matrix2x2<std::complex<float>>, 5>& aterms,
+    aocommon::xt::Span<double, 1>& residual) {
+  do_calibrate_update_cost(antenna_nr, start_subgrid, offset_subgrid, aterms,
+                           residual);
+}
+
+void Proxy::calibrate_update_gradient(
+    const int antenna_nr, const int start_subgrid, const int offset_subgrid,
+    const aocommon::xt::Span<Matrix2x2<std::complex<float>>, 5>& aterms,
+    const aocommon::xt::Span<Matrix2x2<std::complex<float>>, 5>&
+        aterm_derivatives,
+    aocommon::xt::Span<double, 3>& gradient,
+    aocommon::xt::Span<double, 1>& residual) {
+  do_calibrate_update_gradient(antenna_nr, start_subgrid, offset_subgrid,
+                               aterms, aterm_derivatives, gradient, residual);
 }
 
 void Proxy::calibrate_finish() { do_calibrate_finish(); }

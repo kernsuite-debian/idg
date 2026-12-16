@@ -84,7 +84,10 @@ class CPU : public Proxy {
       Tensor<std::complex<float>, 6>&& visibilities, Tensor<float, 6>&& weights,
       Tensor<UVW<float>, 3>&& uvw,
       Tensor<std::pair<unsigned int, unsigned int>, 2>&& baselines,
-      const aocommon::xt::Span<float, 2>& taper) override;
+      const aocommon::xt::Span<std::complex<float>, 5>& aterms_beam,
+      const aocommon::xt::Span<float, 2>& taper,
+      const aocommon::xt::Span<float, 1>& scaled_ncp, const float channel_width,
+      const bool cache_phasors) override;
 
   virtual void do_calibrate_update(
       const int antenna_nr,
@@ -92,6 +95,19 @@ class CPU : public Proxy {
       const aocommon::xt::Span<Matrix2x2<std::complex<float>>, 5>&
           aterm_derivatives,
       aocommon::xt::Span<double, 4>& hessian,
+      aocommon::xt::Span<double, 3>& gradient,
+      aocommon::xt::Span<double, 1>& residual) override;
+
+  virtual void do_calibrate_update_cost(
+      const int antenna_nr, const int start_subgrid, const int offset_subgrid,
+      const aocommon::xt::Span<Matrix2x2<std::complex<float>>, 5>& aterms,
+      aocommon::xt::Span<double, 1>& residual) override;
+
+  virtual void do_calibrate_update_gradient(
+      const int antenna_nr, const int start_subgrid, const int offset_subgrid,
+      const aocommon::xt::Span<Matrix2x2<std::complex<float>>, 5>& aterms,
+      const aocommon::xt::Span<Matrix2x2<std::complex<float>>, 5>&
+          aterm_derivatives,
       aocommon::xt::Span<double, 3>& gradient,
       aocommon::xt::Span<double, 1>& residual) override;
 
@@ -144,8 +160,7 @@ class CPU : public Proxy {
     Tensor<UVW<float>, 3> uvw;
     Tensor<std::pair<unsigned int, unsigned int>, 2> baselines;
     std::vector<Tensor<std::complex<float>, 4>> subgrids;
-    std::vector<Tensor<std::complex<float>, 4>> phasors;
-    std::vector<int> max_nr_timesteps;
+    std::vector<Tensor<std::complex<float>, 5>> phasors;
   } m_calibrate_state;
 
 };  // end class CPU

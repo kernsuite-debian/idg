@@ -1,10 +1,10 @@
 # Copyright (C) 2020 ASTRON (Netherlands Institute for Radio Astronomy)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-project(tests-cuda)
+project(tests-cuda LANGUAGES CXX)
 
-set(LINK_LIBRARIES ${LINK_LIBRARIES} idg-cuda)
+set(LINK_LIBRARIES ${LINK_LIBRARIES} idg-cuda cudawrappers::cu)
 
 add_subdirectory(Generic)
-add_subdirectory(Unified)
 add_subdirectory(wtiling)
+add_subdirectory(Kernels)

@@ -82,27 +82,14 @@ def test_preparetestset():
             patch_info_stokes[5 + i] = patch_info[5]
         contents[7] = ",".join(patch_info_stokes)
 
-        # Write cat files
-        file_out = f"pointsource-{component}.cat"
-        with open(file_out, "w") as f_out:
+        # Write sourcedb files
+        sourcedb = f"pointsource-{component}.skymodel"
+        with open(sourcedb, "w") as f_out:
             f_out.writelines(contents)
-
-        # And sourcedb files
-        sourcedb = f"pointsource-{component}.sourcedb"
-        check_call(["rm", "-rf", sourcedb])
-        check_call(
-            [
-                "makesourcedb",
-                f"in={file_out}",
-                "format=Name, Type, Patch, Ra, Dec, I, Q, U, V",
-                f"out={sourcedb}",
-            ]
-        )
-
 
 @pytest.mark.parametrize("stokes", ["I", "Q", "U", "V"])
 def test_singlepointsource(stokes):
-    sourcedb = f"pointsource-{stokes}.sourcedb"
+    sourcedb = f"pointsource-{stokes}.skymodel"
     ms = MS
     T = casacore.tables.taql(
         f"SELECT TIME, cdatetime(TIME-.1) AS TIMESTR FROM {ms} GROUPBY TIME"
@@ -142,7 +129,8 @@ def test_singlepointsource(stokes):
             "100",
             "-pol",
             "IQUV",
-            "-use-idg",
+            "-gridder",
+            "idg",
             "-idg-mode",
             "cpu",
             "-no-reorder",

@@ -8,16 +8,11 @@
 #include <complex>
 
 #include "idg-common.h"
-namespace cu {
-class DeviceMemory;
-class HostMemory;
-class UnifiedMemory;
-class Context;
-};  // namespace cu
 
-namespace cufft {
-class C2C_2D;
-};  // namespace cufft
+namespace cu {
+class HostMemory;
+class DeviceMemory;
+}  // namespace cu
 
 namespace idg {
 namespace kernel {
@@ -30,21 +25,18 @@ namespace proxy {
 namespace cuda {
 class CUDA : public Proxy {
  public:
-  CUDA(ProxyInfo info);
+  CUDA();
 
   ~CUDA();
 
  public:
   std::unique_ptr<auxiliary::Memory> allocate_memory(size_t bytes) override;
 
-  void print_compiler_flags();
+  void print_device();
 
-  void print_devices();
+  idg::kernel::cuda::InstanceCUDA& get_device() const;
 
-  unsigned int get_num_devices() const;
-  idg::kernel::cuda::InstanceCUDA& get_device(unsigned int i) const;
-
-  static ProxyInfo default_info();
+  void set_context() const;
 
   /*
    * Beam
@@ -60,27 +52,10 @@ class CUDA : public Proxy {
       aocommon::xt::Span<std::complex<float>, 4>& average_beam) override;
 
  protected:
-  void init_devices();
+  void init_device();
 
   std::unique_ptr<pmt::Pmt> power_meter_;
 
-  /*
-   * Options used internally by the CUDA proxies
-   */
-  // Fraction of device memory reserved
-  // for e.g. cuFFT. This memory is not taken
-  // into account when computing  in compute_jobsize.
-  float m_fraction_reserved = 0.15;
-
-  // Use Unified Memory to store the grid, instead of having
-  // a copy on the grid on the device.
-  bool m_use_unified_memory = false;
-
- public:
-  void set_fraction_reserved(float f) { m_fraction_reserved = f; }
-  void enable_unified_memory() { m_use_unified_memory = true; }
-
- protected:
   /*
    * Gridding/degridding
    */
@@ -109,13 +84,6 @@ class CUDA : public Proxy {
    */
   void init_buffers_wtiling(unsigned int subgrid_size);
   void free_buffers_wtiling();
-
-  unsigned int plan_tile_fft(unsigned int nr_polarizations,
-                             unsigned int nr_tiles_batch,
-                             const unsigned int w_padded_tile_size,
-                             const cu::Context& context,
-                             const size_t free_memory,
-                             std::unique_ptr<cufft::C2C_2D>& fft) const;
 
   size_t bytes_required_wtiling(const WTileUpdateSet& wtile_set,
                                 const int nr_polarizations,
@@ -165,20 +133,8 @@ class CUDA : public Proxy {
     std::vector<std::unique_ptr<cu::DeviceMemory>> d_patches;
   } m_buffers_wtiling;
 
- protected:
-  virtual std::complex<float>* get_unified_grid_data() {
-    return unified_grid_.Span().data();
-  }
-  void set_unified_grid(Tensor<std::complex<float>, 3>&& tensor) {
-    unified_grid_ = std::move(tensor);
-  }
-
  private:
-  void free_unified_grid();
-
-  ProxyInfo& mInfo;
-  std::vector<std::unique_ptr<kernel::cuda::InstanceCUDA>> devices;
-  Tensor<std::complex<float>, 3> unified_grid_;
+  std::unique_ptr<kernel::cuda::InstanceCUDA> device_;
 };
 }  // namespace cuda
 }  // end namespace proxy

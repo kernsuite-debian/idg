@@ -55,7 +55,7 @@ void fftshift(int m, int n, T* array) {
         "Only grids with even height and width are supported.");
 
 #pragma omp parallel for
-  for (int i = 0; i < m / 2; i++) {
+  for (size_t i = 0; i < (size_t)m / 2; i++) {
     T buffer[n];
 
     // save i-th row into buffer

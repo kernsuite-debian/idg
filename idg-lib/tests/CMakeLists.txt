@@ -1,7 +1,7 @@
 # Copyright (C) 2020 ASTRON (Netherlands Institute for Radio Astronomy)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-project(test-idg-lib.x)
+project(test-idg-lib.x LANGUAGES CXX)
 
 set(${PROJECT_NAME}_sources runtests.cpp tComputeN.cpp)
 
@@ -21,11 +21,10 @@ link_directories(${LIBRARY_OUTPUT_PATH})
 
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/../)
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/../../)
-include_directories(${Boost_INCLUDE_DIRS})
 
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
 
-set(${PROJECT_NAME}_link_libraries ${IDG_LIBRARY} ${Boost_LIBRARIES})
+set(${PROJECT_NAME}_link_libraries ${IDG_LIBRARY} Boost::unit_test_framework)
 
 target_link_libraries(${PROJECT_NAME} ${${PROJECT_NAME}_link_libraries})
 

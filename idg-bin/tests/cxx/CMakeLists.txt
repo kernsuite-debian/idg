@@ -1,7 +1,7 @@
 # Copyright (C) 2021 ASTRON (Netherlands Institute for Radio Astronomy)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-project(cxx)
+project(cxx LANGUAGES CXX)
 
 # Set common include directories for all subdirectories.
 include_directories(${IDG_BIN_UTILITY_INCLUDE_DIR} common)
@@ -30,7 +30,7 @@ endfunction()
 
 if(BUILD_LIB_CPU)
   # set common link libraries
-  set(LINK_LIBRARIES idg-util idg-cpu)
+  set(LINK_LIBRARIES idg-util idg-cpu xtensor)
   add_subdirectory(CPU)
   # CUDA tests need to compare against CPU reference
   if(BUILD_LIB_CUDA)

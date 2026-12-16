@@ -109,8 +109,7 @@ def tune():
         taper,
         aterms,
         aterm_indices,
-        metadata,
-        avg_aterm,
+        metadata.view(np.int32),
         subgrids,
     ]
 
@@ -127,7 +126,6 @@ def tune():
                                 kernel_arguments=kernel_arguments,
                                 tune_params=tune_params,
                                 metrics=metrics,
-                                iterations=5,
                                 args=args)
 
     if args.store_json:

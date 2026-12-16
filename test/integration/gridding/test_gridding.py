@@ -51,56 +51,12 @@ IMAGESIZE = 512  # pixels
 # STOKESLIST = ["I","Q", "U", "V"]
 STOKESLIST = ["Q"]
 
-
-@pytest.fixture(params=[-128])
-def define_nx(request):
-    """
-    Define the offset in x pixels for the point source
-    """
-    return request.param
+NXLIST=[-128]
+NYLIST=[-128]
+IDGMODELIST=["cpu"]
 
 
-@pytest.fixture(params=[-128])
-def define_ny(request):
-    """
-    Define the offset in y pixels for the point source
-    """
-    return request.param
-
-
-@pytest.fixture(params=[False, True])
-def define_grid_with_beam(request):
-    """
-    Use a term correction for beam?
-    """
-    return request.param
-
-
-@pytest.fixture(params=[True])
-def define_differential_beam(request):
-    """
-    Use differential beam?
-    """
-    return request.param
-
-
-@pytest.fixture(params=["cpu"])
-def define_idgmode(request):
-    """
-    Which idg mode? "cpu" or "hybrid"?
-    """
-    return request.param
-
-
-@pytest.fixture(params=STOKESLIST)
-def define_stokes(request):
-    """
-    Which Stokes component? Taken from STOKESLIST global variable
-    """
-    return request.param
-
-
-@pytest.mark.parametrize("stokes", [pytest.lazy_fixture("define_stokes")])
+@pytest.mark.parametrize("stokes", STOKESLIST)
 def test_setup(stokes):
     """
     Prepare template image and work-around to create pointsource-I-beam-I.fits
@@ -142,7 +98,8 @@ def test_setup(stokes):
         f"{INTERVALSTART}",
         f"{INTERVALEND}",
         "-no-reorder",
-        "-use-idg",
+        "-gridder",
+        "idg",
         "-idg-mode",
         "cpu",
         "-no-dirty",
@@ -154,19 +111,12 @@ def test_setup(stokes):
     check_call(cmd)
 
 
-@pytest.mark.parametrize(
-    "stokes, nx, ny, grid_with_beam, differential_beam, idgmode",
-    [
-        (
-            pytest.lazy_fixture("define_stokes"),
-            pytest.lazy_fixture("define_nx"),
-            pytest.lazy_fixture("define_ny"),
-            pytest.lazy_fixture("define_grid_with_beam"),
-            pytest.lazy_fixture("define_differential_beam"),
-            pytest.lazy_fixture("define_idgmode"),
-        )
-    ],
-)
+@pytest.mark.parametrize("stokes", STOKESLIST)
+@pytest.mark.parametrize("nx", NXLIST)
+@pytest.mark.parametrize("ny", NYLIST)
+@pytest.mark.parametrize("grid_with_beam", [False, True])
+@pytest.mark.parametrize("differential_beam", [True])
+@pytest.mark.parametrize("idgmode", IDGMODELIST)
 def test_degridding(stokes, nx, ny, grid_with_beam, differential_beam, idgmode):
     # Write sourcedb and run DPPP predict
     ms = MS
@@ -203,7 +153,8 @@ def test_degridding(stokes, nx, ny, grid_with_beam, differential_beam, idgmode):
             f"{INTERVALEND}",
             "-pol",
             "IQUV",
-            "-use-idg",
+            "-gridder",
+            "idg",
             "-idg-mode",
             idgmode,
             "-no-reorder",
@@ -243,19 +194,12 @@ def test_degridding(stokes, nx, ny, grid_with_beam, differential_beam, idgmode):
         assert np.allclose(data, model_data, rtol=1e-3, atol=1e-3) == True
 
 
-@pytest.mark.parametrize(
-    "stokes, nx, ny, grid_with_beam, differential_beam, idgmode",
-    [
-        (
-            pytest.lazy_fixture("define_stokes"),
-            pytest.lazy_fixture("define_nx"),
-            pytest.lazy_fixture("define_ny"),
-            pytest.lazy_fixture("define_grid_with_beam"),
-            pytest.lazy_fixture("define_differential_beam"),
-            pytest.lazy_fixture("define_idgmode"),
-        )
-    ],
-)
+@pytest.mark.parametrize("stokes", STOKESLIST)
+@pytest.mark.parametrize("nx", NXLIST)
+@pytest.mark.parametrize("ny", NYLIST)
+@pytest.mark.parametrize("grid_with_beam", [False, True])
+@pytest.mark.parametrize("differential_beam", [True])
+@pytest.mark.parametrize("idgmode", IDGMODELIST)
 def test_gridding(stokes, nx, ny, grid_with_beam, differential_beam, idgmode):
     ms = MS
     preparetestset(
@@ -296,7 +240,8 @@ def test_gridding(stokes, nx, ny, grid_with_beam, differential_beam, idgmode):
             "-no-reorder",
             "-pol",
             "IQUV",
-            "-use-idg",
+            "-gridder",
+            "idg",
             "-idg-mode",
             idgmode,
             "-no-dirty",

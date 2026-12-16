@@ -77,6 +77,10 @@ BufferSetImpl::BufferSetImpl(Type architecture)
       m_nr_polarizations(4),
       m_proxy(create_proxy(architecture)),
       m_shift({0, 0}),
+      m_scaled_ncp_u(0),
+      m_scaled_ncp_v(0),
+      m_scaled_ncp_w(0),
+      m_chan_width(0),
       m_get_image_watch(Stopwatch::create()),
       m_set_image_watch(Stopwatch::create()),
       m_avg_beam_watch(Stopwatch::create()),
@@ -305,6 +309,16 @@ void BufferSetImpl::init(size_t size, float cell_size, float max_w,
   }
 }
 
+void BufferSetImpl::set_smearing_parameters(float scaled_ncp_u,
+                                            float scaled_ncp_v,
+                                            float scaled_ncp_w,
+                                            float chan_width) {
+  m_scaled_ncp_u = scaled_ncp_u;
+  m_scaled_ncp_v = scaled_ncp_v;
+  m_scaled_ncp_w = scaled_ncp_w;
+  m_chan_width = chan_width;
+}
+
 void BufferSetImpl::init_buffers(size_t bufferTimesteps,
                                  std::vector<std::vector<double>> bands,
                                  int nr_stations, float max_baseline,
@@ -330,6 +344,8 @@ void BufferSetImpl::init_buffers(size_t bufferTimesteps,
       case BufferSetType::kDegridding: {
         std::unique_ptr<DegridderBufferImpl> degridderbuffer(
             new DegridderBufferImpl(*this, bufferTimesteps));
+        degridderbuffer->set_smearing_parameters(m_scaled_ncp_u, m_scaled_ncp_v,
+                                                 m_scaled_ncp_w, m_chan_width);
         buffer = degridderbuffer.get();
         m_degridderbuffers.push_back(std::move(degridderbuffer));
         break;
@@ -955,12 +971,14 @@ void BufferSetImpl::unset_matrix_inverse_beam() {
 }
 
 void BufferSetImpl::report_runtime() {
+#if defined(PERFORMANCE_REPORT)
   std::clog << "avg beam:   " << m_avg_beam_watch->ToString() << std::endl;
   std::clog << "plan:       " << m_plan_watch->ToString() << std::endl;
   std::clog << "gridding:   " << m_gridding_watch->ToString() << std::endl;
   std::clog << "degridding: " << m_degridding_watch->ToString() << std::endl;
   std::clog << "set image:  " << m_set_image_watch->ToString() << std::endl;
   std::clog << "get image:  " << m_get_image_watch->ToString() << std::endl;
+#endif
 }
 
 Stopwatch& BufferSetImpl::get_watch(Watch watch) const {

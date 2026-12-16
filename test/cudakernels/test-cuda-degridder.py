@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 
 import ctypes
-from cuda import cuda
+from cuda.bindings import driver as cuda
 import numpy as np
 import pytest
 

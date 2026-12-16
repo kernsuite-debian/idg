@@ -19,6 +19,10 @@ DegridderBufferImpl::DegridderBufferImpl(const BufferSetImpl& bufferset,
     : BufferImpl(bufferset, bufferTimesteps),
       m_buffer_full(false),
       m_data_read(true),
+      m_scaled_ncp_u(0.0),
+      m_scaled_ncp_v(0.0),
+      m_scaled_ncp_w(0.0),
+      m_chan_width(0.0),
       m_bufferVisibilities2(aocommon::xt::CreateSpan<std::complex<float>, 4>(
           nullptr, {0, 0, 0, 0})) {
 #if defined(DEBUG)
@@ -30,6 +34,16 @@ DegridderBufferImpl::~DegridderBufferImpl() {
 #if defined(DEBUG)
   cout << __func__ << endl;
 #endif
+}
+
+void DegridderBufferImpl::set_smearing_parameters(float scaled_ncp_u,
+                                                  float scaled_ncp_v,
+                                                  float scaled_ncp_w,
+                                                  float chan_width) {
+  m_scaled_ncp_u = scaled_ncp_u;
+  m_scaled_ncp_v = scaled_ncp_v;
+  m_scaled_ncp_w = scaled_ncp_w;
+  m_chan_width = chan_width;
 }
 
 bool DegridderBufferImpl::request_visibilities(size_t rowId, size_t timeIndex,
@@ -114,6 +128,10 @@ void DegridderBufferImpl::flush() {
   options.mode = (m_bufferset.get_nr_polarizations() == 4)
                      ? Plan::Mode::FULL_POLARIZATION
                      : Plan::Mode::STOKES_I_ONLY;
+  options.scaled_ncp_u = m_scaled_ncp_u;
+  options.scaled_ncp_v = m_scaled_ncp_v;
+  options.scaled_ncp_w = m_scaled_ncp_w;
+  options.chan_width = m_chan_width;
 
   // Create plan
   m_bufferset.get_watch(BufferSetImpl::Watch::kPlan).Start();

@@ -1,7 +1,7 @@
 # Copyright (C) 2020 ASTRON (Netherlands Institute for Radio Astronomy)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-project(idg-api)
+project(idg-api LANGUAGES CXX)
 
 # make sure openmp is used if available
 if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "Clang" AND ${CMAKE_CXX_COMPILER_VERSION}
@@ -75,9 +75,8 @@ set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
 
 add_library(${PROJECT_NAME} ${${PROJECT_NAME}_headers}
                             ${${PROJECT_NAME}_sources})
-set_target_properties(${PROJECT_NAME} PROPERTIES COMPILE_FLAGS "-fPIC" SOVERSION
-                                                                       1)
-target_link_libraries(${PROJECT_NAME} ${${PROJECT_NAME}_link_libraries})
+target_link_libraries(${PROJECT_NAME} PRIVATE ${${PROJECT_NAME}_link_libraries}
+                                              xtensor)
 
 # Copy header files
 install(

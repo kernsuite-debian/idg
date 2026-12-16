@@ -1,7 +1,7 @@
 # Copyright (C) 2020 ASTRON (Netherlands Institute for Radio Astronomy)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-project(external)
+project(external LANGUAGES CXX)
 
 # sources and header files
 set (${PROJECT_NAME}_headers
@@ -17,7 +17,6 @@ add_library(
 	${PROJECT_NAME} OBJECT ${${PROJECT_NAME}_headers}
 	                       ${${PROJECT_NAME}_sources}
 )
-set_target_properties(${PROJECT_NAME} PROPERTIES COMPILE_FLAGS "-fPIC" SOVERSION 0)
 
 # Copy header files
 install(

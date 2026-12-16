@@ -106,7 +106,10 @@ class GenericOptimized : public cuda::CUDA {
       Tensor<std::complex<float>, 6>&& visibilities, Tensor<float, 6>&& weights,
       Tensor<UVW<float>, 3>&& uvw,
       Tensor<std::pair<unsigned int, unsigned int>, 2>&& baselines,
-      const aocommon::xt::Span<float, 2>& taper) override;
+      const aocommon::xt::Span<std::complex<float>, 5>& aterms_beam,
+      const aocommon::xt::Span<float, 2>& taper,
+      const aocommon::xt::Span<float, 1>& scaled_ncp, const float channel_width,
+      const bool cache_phasors) override;
 
   void do_calibrate_update(
       const int antenna_nr,

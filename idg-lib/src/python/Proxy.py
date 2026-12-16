@@ -288,7 +288,11 @@ class Proxy(object):
         uvw,
         baselines,
         aterm_offsets,
-        taper):
+        aterms_beam,
+        taper,
+        scaled_ncp = np.zeros((3,), dtype=np.float32),
+        channel_width = 0,
+        cache_phasors = True):
         """
         Initialize calibration.
 
@@ -323,8 +327,11 @@ class Proxy(object):
         nr_timesteps    = visibilities.shape[1]
         nr_correlations = visibilities.shape[3]
         nr_timeslots    = aterm_offsets.shape[0] - 1
-
-        # call C function to do the work
+        if aterms_beam is None:
+            nr_antennas = 0
+            aterms_beam = np.zeros((nr_antennas, subgrid_size, subgrid_size, 2, 2), dtype=np.complex64)
+        else:
+            nr_antennas = aterms_beam.shape[0]
 
         self.lib.Proxy_calibrate_init.argtypes = [
             ctypes.c_void_p,             #Proxy* p,
@@ -332,6 +339,7 @@ class Proxy(object):
             ctypes.c_uint,               #unsigned int subgrid_size,
             ctypes.c_uint,               #unsigned int nr_channel_blocks,
             ctypes.c_uint,               #unsigned int nr_channels_per_block,
+            ctypes.c_uint,               #unsigned int nr_antennas,
             ctypes.c_uint,               #unsigned int nr_baselines,
             ctypes.c_uint,               #unsigned int nr_timesteps,
             ctypes.c_uint,               #unsigned int nr_timeslots,
@@ -361,11 +369,25 @@ class Proxy(object):
                 shape=(nr_timeslots+1, ),
                 flags='C_CONTIGUOUS'),    # aterm_offsets
             np.ctypeslib.ndpointer(
+                dtype=np.complex64,
+                ndim=5,
+                shape=(nr_antennas, subgrid_size, subgrid_size, 2, 2),
+                flags='C_CONTIGUOUS'),    # aterms_beam
+            np.ctypeslib.ndpointer(
                 dtype=np.float32,
                 ndim=2,
                 shape=(subgrid_size, subgrid_size),
-                flags='C_CONTIGUOUS')    # taper
+                flags='C_CONTIGUOUS'),    # taper
+            np.ctypeslib.ndpointer(
+                dtype=np.float32,
+                ndim=1,
+                shape=(3,),
+                flags='C_CONTIGUOUS'),    # scaled_ncp
+            ctypes.c_float,               # channel_width
+            ctypes.c_bool                 # cache_phasors
             ]
+
+        # call C function to do the work
 
         self.lib.Proxy_calibrate_init(
             self.obj,
@@ -373,6 +395,7 @@ class Proxy(object):
             subgrid_size,
             nr_channel_blocks,
             nr_channels_per_block,
+            nr_antennas,
             nr_baselines,
             nr_timesteps,
             nr_timeslots,
@@ -382,7 +405,11 @@ class Proxy(object):
             uvw,
             baselines,
             aterm_offsets,
-            taper)
+            aterms_beam,
+            taper, 
+            scaled_ncp,
+            channel_width,
+            cache_phasors)
 
     def calibrate_update(self, antenna_nr, aterms, aterm_derivatives, hessian, gradient, residual):
         """
@@ -434,7 +461,8 @@ class Proxy(object):
                 flags='C_CONTIGUOUS'),   #std::complex<float>* aterm_derivatives
             np.ctypeslib.ndpointer(
                 dtype=np.float64,
-                shape=(nr_channel_blocks, nr_timeslots, nr_terms, nr_terms),
+                shape=(nr_channel_blocks, nr_timeslots, nr_terms, nr_terms)
+                  if hessian.size else None,
                 flags='C_CONTIGUOUS'),   #double* hessian
             np.ctypeslib.ndpointer(
                 dtype=np.float64,
@@ -457,6 +485,81 @@ class Proxy(object):
             aterms,
             aterm_derivatives,
             hessian,
+            gradient,
+            residual)
+
+    def calibrate_update_gradient(self, antenna_nr, aterms, aterm_derivatives, gradient, residual):
+        """
+        Compute a gradient and residual per time slot 
+        for a given antenna, aterms and aterm_derivatives
+
+        :param antenna_nr: int
+        :param aterms: np.ndarray(
+                shape=(nr_channel_blocks, nr_timeslots, nr_stations, subgrid_size, subgrid_size, 4),
+                dtype = np.complex64)
+        :param aterm_derivatives: np.ndarray(
+                shape=(nr_channel_blocks, nr_timeslots, nr_terms, subgrid_size, subgrid_size, 4),
+                dtype = np.complex64)
+        :param gradient: np.ndarray(
+                shape=shape=(nr_channel_blocks, nr_timeslots, nr_terms),,
+                dtype = np.float64)
+        :param residual: np.ndarray(
+                shape=shape=(nr_channel_blocks, ),
+                dtype = np.float64)
+
+        Update step for calibration. Computes gradient and residual for the current working point.
+        This call is forwarded to C++ member function :cpp:func:`idg::proxy::Proxy::calibrate_update`.
+        """
+        nr_channel_blocks = aterms.shape[0]
+        nr_timeslots = aterms.shape[1]
+        nr_antennas = aterms.shape[2]
+        subgrid_size = aterms.shape[3]
+        nr_terms = gradient.shape[2]
+        nr_correlations = 4
+
+        self.lib.Proxy_calibrate_update_gradient.argtypes = [
+            ctypes.c_void_p,             #Proxy* p,
+            ctypes.c_uint,               #unsigned int antenna_nr
+            ctypes.c_uint,               #unsigned int start_subgrid
+            ctypes.c_uint,               #unsigned int offset_subgrid
+            ctypes.c_uint,               #unsigned int nr_channel_blocks
+            ctypes.c_uint,               #unsigned int subgrid_size
+            ctypes.c_uint,               #unsigned int nr_antennas
+            ctypes.c_uint,               #unsigned int nr_timeslots
+            ctypes.c_uint,               #unsigned int nr_terms
+            np.ctypeslib.ndpointer(
+                dtype=np.complex64,
+                shape=(nr_channel_blocks, nr_timeslots, nr_antennas, subgrid_size, subgrid_size, nr_correlations),
+                flags='C_CONTIGUOUS'),   #std::complex<float>* aterms
+            np.ctypeslib.ndpointer(
+                dtype=np.complex64,
+                shape=(nr_channel_blocks, nr_timeslots, nr_terms, subgrid_size, subgrid_size, nr_correlations),
+                flags='C_CONTIGUOUS'),   #std::complex<float>* aterm_derivatives
+            np.ctypeslib.ndpointer(
+                dtype=np.float64,
+                shape=(nr_channel_blocks, nr_timeslots, nr_terms),
+                flags='C_CONTIGUOUS'),   #double* gradient
+            np.ctypeslib.ndpointer(
+                dtype=np.float64,
+                shape=(nr_channel_blocks, ),
+                flags='C_CONTIGUOUS'),   #double* residual
+            ]
+
+        start_subgrid = 0
+        offset_subgrid = 1
+
+        self.lib.Proxy_calibrate_update_gradient(
+            self.obj,
+            antenna_nr,
+            start_subgrid,
+            offset_subgrid,
+            nr_channel_blocks,
+            subgrid_size,
+            nr_antennas,
+            nr_timeslots,
+            nr_terms,
+            aterms,
+            aterm_derivatives,
             gradient,
             residual)
 

@@ -69,7 +69,6 @@ def preparetestset(
     stokes_idx = 4 + full_stokes_list.index(stokes)
 
     file_in = "temp.cat"
-    file_out = f"pointsource-{stokes}.cat"
 
     with open(file_in, "r") as f_in:
         contents = f_in.readlines()
@@ -80,20 +79,9 @@ def preparetestset(
     contents[6] = ",".join(patch_info)
 
     # Write cat file for corresponding component
-    file_out = f"pointsource-{stokes}.cat"
-    with open(file_out, "w") as f_out:
+    sourcedb = f"pointsource-{stokes}.skymodel"
+    with open(sourcedb, "w") as f_out:
         f_out.writelines(contents)
-
-    sourcedb = f"pointsource-{stokes}.sourcedb"
-    check_call(["rm", "-rf", sourcedb])
-    check_call(
-        [
-            "makesourcedb",
-            f"in={file_out}",
-            "format=Name, Type, Ra, Dec, I, Q, U, V",
-            f"out={sourcedb}",
-        ]
-    )
 
     T = casacore.tables.taql(
         "SELECT TIME, cdatetime(TIME-.1) AS TIMESTR FROM $ms GROUPBY TIME"

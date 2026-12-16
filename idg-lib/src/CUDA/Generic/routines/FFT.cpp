@@ -1,3 +1,5 @@
+#include <cudawrappers/cu.hpp>
+
 #include "../Generic.h"
 #include "InstanceCUDA.h"
 
@@ -21,19 +23,14 @@ void Generic::do_transform(DomainAtoDomainB direction) {
   const size_t sizeof_grid = get_grid().size() * sizeof(*get_grid().data());
 
   // Load CUDA objects
-  InstanceCUDA& device = get_device(0);
+  InstanceCUDA& device = get_device();
   cu::Stream& stream = device.get_execute_stream();
-  const cu::Context& context = device.get_context();
 
   // In case W-Tiling is disabled, d_grid_ is not allocated yet
   if (!m_disable_wtiling) {
     assert(!d_grid_);
-    d_grid_.reset(new cu::DeviceMemory(context, sizeof_grid));
-    if (m_use_unified_memory) {
-      stream.memcpyHtoDAsync(*d_grid_, get_unified_grid_data(), sizeof_grid);
-    } else {
-      stream.memcpyHtoDAsync(*d_grid_, get_grid().data(), sizeof_grid);
-    }
+    d_grid_.reset(new cu::DeviceMemory(sizeof_grid, CU_MEMORYTYPE_DEVICE));
+    stream.memcpyHtoDAsync(*d_grid_, get_grid().data(), sizeof_grid);
   }
 
   // Performance measurements
@@ -58,11 +55,7 @@ void Generic::do_transform(DomainAtoDomainB direction) {
 
   // Copy grid back to the host
   if (!m_disable_wtiling) {
-    if (m_use_unified_memory) {
-      stream.memcpyDtoHAsync(get_unified_grid_data(), *d_grid_, sizeof_grid);
-    } else {
-      stream.memcpyDtoHAsync(get_grid().data(), *d_grid_, sizeof_grid);
-    }
+    stream.memcpyDtoHAsync(get_grid().data(), *d_grid_, sizeof_grid);
   }
 
   // End measurements

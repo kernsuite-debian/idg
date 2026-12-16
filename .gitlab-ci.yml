@@ -1,4 +1,0 @@
-# After renaming .gitlab-ci.yml to .gitlab-ci.astron.yml, this file allows
-# using the original filename until the change is propagated to all branches.
-
-include: .gitlab-ci.astron.yml

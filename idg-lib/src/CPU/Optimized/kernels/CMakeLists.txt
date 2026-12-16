@@ -1,7 +1,7 @@
 # Copyright (C) 2020 ASTRON (Netherlands Institute for Radio Astronomy)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-project(cpu-optimized-kernels)
+project(cpu-optimized-kernels LANGUAGES CXX)
 
 # Build type options
 add_compile_options("-Wall")
@@ -26,10 +26,10 @@ else()
     if(POWER_ARCHITECTURE)
       # e.g. Power 8, Power 9
       include_directories(${CMAKE_CURRENT_SOURCE_DIR}/../../../external/)
-      add_compile_options("-mcpu=native")
+      add_compile_options("-mcpu=${TARGET_CPU}")
     else()
       # x86_64
-      add_compile_options("-march=native")
+      add_compile_options("-march=${TARGET_CPU}")
     endif()
   endif()
   add_compile_options("-fopenmp")
@@ -37,9 +37,6 @@ else()
     add_compile_options("-DUSE_VML")
     link_libraries(${MKL_LIBRARIES})
     include_directories(${MKL_INCLUDE_DIRS})
-  else()
-    link_libraries(${FFTW3_LIBRARIES})
-    include_directories(${FFTW3_INCLUDE_DIR})
   endif()
 endif()
 
@@ -63,3 +60,8 @@ add_library(
   KernelAdderWStack.cpp
   KernelSplitterWStack.cpp
   KernelWtiling.cpp)
+target_link_libraries(${PROJECT_NAME} PRIVATE xtensor)
+
+if(NOT BUILD_WITH_MKL)
+  target_link_libraries(${PROJECT_NAME} PRIVATE PkgConfig::FFTW)
+endif()

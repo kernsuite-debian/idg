@@ -33,6 +33,9 @@ class BufferSetImpl : public virtual BufferSet {
   virtual void init(size_t width, float cellsize, float max_w, float shiftl,
                     float shiftm, options_type& options) final override;
 
+  void set_smearing_parameters(float scaled_ncp_u, float scaled_ncp_v,
+                               float scaled_ncp_w, float chan_width) override;
+
   virtual void init_buffers(size_t bufferTimesteps,
                             std::vector<std::vector<double>> bands,
                             int nr_stations, float max_baseline,
@@ -122,6 +125,10 @@ class BufferSetImpl : public virtual BufferSet {
   bool m_apply_aterm = false;
   bool m_do_gridding = true;
   bool m_apply_wstack_correction = false;
+  float m_scaled_ncp_u;
+  float m_scaled_ncp_v;
+  float m_scaled_ncp_w;
+  float m_chan_width;
 
   // timing
   std::unique_ptr<Stopwatch> m_get_image_watch;

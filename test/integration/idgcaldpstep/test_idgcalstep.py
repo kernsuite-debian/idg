@@ -90,7 +90,37 @@ def create_input_h5parm(h5parm_in):
 
     init_h5parm_solution_table(
         h5writer,
-        "amplitude",
+        "amplitude1",
+        axes_data_amplitude,
+        antenna_names,
+        time_array_ampl,
+        freq_array,
+        0.0,
+        0,
+    )
+    init_h5parm_solution_table(
+        h5writer,
+        "amplitude2",
+        axes_data_amplitude,
+        antenna_names,
+        time_array_ampl,
+        freq_array,
+        0.0,
+        0,
+    )
+    init_h5parm_solution_table(
+        h5writer,
+        "slowphase1",
+        axes_data_amplitude,
+        antenna_names,
+        time_array_ampl,
+        freq_array,
+        0.0,
+        0,
+    )
+    init_h5parm_solution_table(
+        h5writer,
+        "slowphase2",
         axes_data_amplitude,
         antenna_names,
         time_array_ampl,
@@ -120,7 +150,8 @@ def create_input_h5parm(h5parm_in):
             1.0 if i == 0 else image_size
         )
 
-    h5writer.fill_solution_table("amplitude_coefficients", amplitude_coefficients)
+    h5writer.fill_solution_table("amplitude1_coefficients", amplitude_coefficients)
+    h5writer.fill_solution_table("amplitude2_coefficients", amplitude_coefficients)
     h5writer.fill_solution_table("phase_coefficients", phase_coefficients)
 
 
@@ -165,7 +196,8 @@ def run_wsclean_predict():
         "wsclean",
         "-quiet",
         "-predict",
-        "-use-idg",
+        "-gridder",
+        "idg",
         "-no-reorder",
         "-aterm-config", os.path.join(COMMONDIR, "aterm.conf"),
         MS,
@@ -177,14 +209,22 @@ def run_compare_h5parm(h5parm_in, h5parm_out):
     f_in = h5py.File(h5parm_in)
     f_out = h5py.File(h5parm_out)
 
-    amplitude_values_in = f_in["coefficients000"]["amplitude_coefficients"]["val"][:][0]
-    amplitude_values_out = f_out["coefficients000"]["amplitude_coefficients"]["val"][:][0]
+    amplitude1_values_in = f_in["coefficients000"]["amplitude1_coefficients"]["val"][:][0]
+    amplitude1_values_out = f_out["coefficients000"]["amplitude1_coefficients"]["val"][:][0]
 
-    ampl_err = np.amax(np.abs(amplitude_values_in - amplitude_values_out))
-    assert ampl_err < TOLERANCE
+    amplitude2_values_in = f_in["coefficients000"]["amplitude2_coefficients"]["val"][:][0]
+    amplitude2_values_out = f_out["coefficients000"]["amplitude2_coefficients"]["val"][:][0]
+
+    ampl1_err = np.amax(np.abs(amplitude1_values_in - amplitude1_values_out))
+    assert ampl1_err < TOLERANCE
+
+    ampl2_err = np.amax(np.abs(amplitude2_values_in - amplitude2_values_out))
+    assert ampl2_err < TOLERANCE
 
     phase_values_in = f_in["coefficients000"]["phase_coefficients"]["val"][:][0]
     phase_values_out = f_out["coefficients000"]["phase_coefficients"]["val"][:][0]
+    slowphase1_values_out = f_out["coefficients000"]["slowphase1_coefficients"]["val"][:][0]
+    phase_values_out[:,:,0] += slowphase1_values_out[:,:,0]
 
     phase_values_in -= np.mean(phase_values_in, axis=0, keepdims=True)
     phase_values_out -= np.mean(phase_values_out, axis=0, keepdims=True)
