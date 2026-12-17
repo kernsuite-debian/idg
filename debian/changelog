@@ -1,3 +1,11 @@
+idg (1.2.0-3kern1) noble; urgency=medium
+
+  [ Athanaseus Javas Ramaila ]
+  * Build portable binaries, not -march=native.
+  * Fix the Python module location and library loading.
+
+ -- KERN packaging <packaging@kernsuite.info>  Thu, 17 Dec 2026 10:16:41 +0200
+
 idg (1.2.0-2kern8) noble; urgency=medium
 
   [ Athanaseus Javas Ramaila ]
